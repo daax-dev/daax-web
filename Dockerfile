@@ -45,8 +45,16 @@
 # is retained in the reference for readability.
 FROM node:22-bookworm-slim@sha256:83f487e0a63425e5b4d146fb5e5be574bcbe1b7b843d3ebafdd95eaf7767a7e5 AS base
 
+# Cache key for the apt layers (#537). A cached `apt-get install` layer keeps the
+# package versions of the day it was built, which later fails the publish CVE
+# gate. The CI workflows pass a value unique to the run attempt, so these layers
+# and everything after them are rebuilt. Empty by default: local builds keep
+# their normal layer cache.
+ARG APT_REFRESH=
+
 # Install dependencies and build tools for node-pty native compilation
-RUN apt-get update && \
+RUN echo "apt refresh: ${APT_REFRESH}" && \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
@@ -62,6 +70,7 @@ RUN install -m 0755 -d /etc/apt/keyrings && \
     curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc && \
     chmod a+r /etc/apt/keyrings/docker.asc && \
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list && \
+    echo "apt refresh: ${APT_REFRESH}" && \
     apt-get update && \
     apt-get install -y --no-install-recommends docker-ce-cli && \
     rm -rf /var/lib/apt/lists/*
@@ -111,21 +120,17 @@ ENV PNPM_HOME=/usr/local/pnpm
 # pnpm's global bin dir is $PNPM_HOME/bin; it must be on PATH or recent pnpm
 # hard-errors ("global bin directory ... is not in PATH") instead of warning.
 ENV PATH="$PNPM_HOME:$PNPM_HOME/bin:$PATH"
-# npm is upgraded here, not just used: the npm bundled with node:22-bookworm-slim
-# (10.9.8 as of the pinned digest) vendors tar@7.5.11 at
-# /usr/local/lib/node_modules/npm/node_modules/tar, which grype reports as a
-# fixable CRITICAL (fixed in tar 7.5.19). Bumping the base digest does NOT clear
-# it — the current node:22-bookworm-slim still ships the same npm — so the fix
-# has to happen in our own layer. Installing npm globally replaces the vulnerable
-# vendored copy.
+# npm is upgraded here, not just used: the npm bundled with the pinned base
+# digest (10.9.8) vendors its own copies of tar and cross-spawn under
+# /usr/local/lib/node_modules/npm/node_modules, and both have fixable CRITICALs.
+# Installing npm globally replaces those vendored copies.
 #
-# 10.9.9 (not the 12.x "latest"): it is the last release of the same 10.x line
-# the base ships, it vendors tar 7.5.22, and it keeps the CLI surface this
-# Dockerfile depends on. npm 12 removed `--build-from-source`, which the deps
-# stage passes to compile node-pty — under npm 12 the build dies with
-# `EUNKNOWNCONFIG: Unknown cli flag: --build-from-source`. Bumping past 10.x
-# means porting that flag first. Pinned exactly so the build is reproducible.
-ARG NPM_VERSION=10.9.9
+# 11.21.3: the 10.x line still vendors cross-spawn 7.0.6 (CVE-2026-137199, #537);
+# this release has no copy of it. Not 12.x: npm 12 removed `--build-from-source`,
+# which the deps stage passes to compile node-pty, so the build dies with
+# `EUNKNOWNCONFIG: Unknown cli flag: --build-from-source`. Port that flag before
+# moving to 12. Pinned exactly so the build is reproducible.
+ARG NPM_VERSION=11.21.3
 RUN npm install -g "npm@${NPM_VERSION}"
 # Fail the build if the installed npm is not the pinned version.
 RUN npm --version | grep -qx "${NPM_VERSION}" || { echo "npm version mismatch: expected ${NPM_VERSION}, got $(npm --version)" >&2; exit 1; }

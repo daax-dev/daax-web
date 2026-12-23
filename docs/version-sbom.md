@@ -259,7 +259,15 @@ cosign verify-attestation --type cyclonedx --certificate-oidc-issuer "$ISSUER" \
 ```
 
 On PRs, `ci.yml`'s trivy filesystem scan is a gate for fixable `CRITICAL`
-findings and report-only for `HIGH`.
+findings and report-only for `HIGH`. The `daax-web` and `daax-terminal` images
+it builds are also scanned with the publish gate's exact settings.
+`ci-code-server.yml` does the same for code-server on PRs that change
+`deploy/code-server/` or a workflow. PR scans cover amd64 only, and cannot catch
+an advisory published after the PR ran. Those first show at the publish gate.
+
+All three workflows pass `APT_REFRESH` (run id and attempt) as a build arg. Every apt
+layer is keyed on it, so the build cache cannot supply packages installed by an
+earlier run.
 
 ---
 

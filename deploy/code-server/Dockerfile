@@ -19,39 +19,27 @@
 
 # Digest-pinned base (matches the top-level Dockerfile's policy) so a registry-side
 # tag update cannot silently change the base; the digest is the multi-arch index
-# digest, valid on amd64 + arm64. Bumped 4.108.2 -> 4.136.2 for CRITICAL CVEs.
+# digest, valid on amd64 + arm64. Bumped 4.136.2 -> 4.151.0 for CRITICAL CVEs in
+# the bundled proxy-addr, shell-quote and cross-spawn, and in libbrotli1 (#537).
 # Two inherited Go binaries still need replacement below: git-lfs is upgraded
 # from the base image's 3.6.1, and fixuid is rebuilt with the patched Go
 # toolchain installed by this file.
-# Note: 4.136.2 moved upstream from Debian 12 (bookworm) to Debian 13 (trixie),
-# so the apt-installed toolchains move with it — python3 3.11 -> 3.13, rustc
-# 1.63 -> 1.85. Verified in the built image (go/python3/uv/rustc/git/jq all
-# resolve, code-server reports 4.136.2 with Code 1.136.1).
-FROM codercom/code-server:4.136.2@sha256:c5124f5066506cfff7ac2dfa6bab254ea55062dd24aac9a3693bb3d9caa9b90e
+# Note: the base is Debian 13 (trixie) since 4.136.2, so the apt-installed
+# toolchains are python3 3.13 and rustc 1.85.
+FROM codercom/code-server:4.151.0@sha256:b38b1610d4571f3d63ef45ee6382ec5737fc333224f3e2e5a10e53bcead028ea
 
 USER root
 
-# ── Security upgrades from the base's own suite ───────────────────────────────
-# The base ships perl 5.40.1-6, and Debian has published 5.40.1-6+deb13u1 for
-# three CRITICALs with fixes available: CVE-2026-13221 (regex processing),
-# CVE-2026-42496 (perl-archive-tar path traversal) and CVE-2026-8376 (heap
-# overflow compiling regexes). Upstream has not rebuilt the image, so the
-# packages have to be upgraded in our own layer or the publish gate rejects
-# this image — which is exactly what it did on the first run after merge.
-#
-# Named packages rather than a blanket `apt-get upgrade`: a full upgrade lets
-# every package float ahead of the pinned base digest, so the digest stops
-# meaning anything. Drop this once the base itself carries +deb13u1.
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade \
-    libperl5.40 \
-    perl \
-    perl-base \
-    perl-modules-5.40 \
-    && perl -e 'print "perl ok\n"' \
-    && rm -rf /var/lib/apt/lists/*
+# Cache key for the apt layer (#537). A cached `apt-get install` layer keeps the
+# package versions of the day it was built, which later fails the publish CVE
+# gate. publish-images.yml passes a value unique to the run attempt, so this
+# layer and everything after it are rebuilt. Empty by default: local builds keep
+# their normal layer cache.
+ARG APT_REFRESH=
 
 # ── System packages ────────────────────────────────────────────────────────────
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN echo "apt refresh: ${APT_REFRESH}" \
+    && apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     cargo \
     curl \
@@ -129,7 +117,7 @@ RUN set -eu; \
     git-lfs version | grep -q "git-lfs/${GIT_LFS_VERSION}"
 
 # ── uv (Python package manager, installed via pip, version-pinned) ───────────
-ARG UV_VERSION=0.12.12
+ARG UV_VERSION=0.13.13
 RUN pip3 install --no-cache-dir --break-system-packages "uv==${UV_VERSION}" \
     && uv --version
 
