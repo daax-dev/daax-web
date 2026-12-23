@@ -20,7 +20,12 @@ export interface TerminalRequest {
   command: string;
 }
 
-/** Remove the skip-permissions flag from an agent command line. */
+/**
+ * Remove the skip-permissions flag that daax's own launch commands add. This
+ * sets the launch default; it is not a boundary. The command is typed into the
+ * user's own shell, where they can start the agent with any flags
+ * (docs/multi-tenancy.md, "Not isolated (yet)").
+ */
 export function stripSkipPermissions(command: string): string {
   return command
     .split(/\s+/)

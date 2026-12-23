@@ -54,7 +54,8 @@ workspace root). Each user's values are stored in Postgres in `user_settings`.
 Admin defaults and locks are stored in `settings_policy`, set through
 `/api/settings/policy` and `/api/settings/policy/users/<subject>`. A lock means
 the terminal server forces the admin value regardless of what the browser asks
-for. All other settings are UI preferences and stay in localStorage. The
+for. The exception is `claudeSkipPermissions`, which only sets how daax launches
+Claude (see "Not isolated (yet)"). All other settings are UI preferences and stay in localStorage. The
 host-dev operator has no subject or settings row and behaves as before.
 
 ## Credentials (docker backend)
