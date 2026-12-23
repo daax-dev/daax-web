@@ -137,43 +137,46 @@ jobs:
           cache-dir: ${{ runner.temp }}/trivy-cache
           skip-setup-trivy: true
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.9" # match package.json packageManager pin
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Starts the image and opens a terminal with a ticket (#539).
+      - name: Ticketed WebSocket round trip (terminal image)
+        env:
+          DAAX_TERMINAL_IMAGE: daax-terminal:ci
+        run: bun run test:image
+
   vuln-scan:
     name: Dependency vulnerability scan (Trivy fs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
-      # Filesystem scan of dependencies/lockfile, in two passes. The built
-      # images are scanned in the container-build job above.
+      # Filesystem scan of the production dependencies in bun.lock (Trivy skips
+      # dev dependencies). The built images are scanned in the container-build
+      # job above.
       #
-      # CRITICAL is a GATE (exit-code 1) but only for findings with a fix
-      # available (ignore-unfixed): a fixable critical is a bump we can make
-      # today, so a PR must not merge with it; an unfixable one has no action
-      # for the PR author and would only wedge every PR until upstream ships.
-      # HIGH stays report-only: the untriaged baseline is too large to block
-      # on without turning the gate into a habit of ignoring it. Tighten HIGH
-      # to exit-code 1 once the baseline is triaged.
-      - name: Trivy filesystem scan — CRITICAL gate (fixable only)
+      # A GATE for HIGH and CRITICAL (#539), but only for findings with a fix
+      # available (ignore-unfixed): a fixable one is a bump we can make today,
+      # so a PR must not merge with it; an unfixable one has no action for the
+      # PR author and would only wedge every PR until upstream ships.
+      #
+      # Trivy reads only the hoisted copy of each package in bun.lock;
+      # tests/deploy/dependency-high-gate.test.ts also checks nested copies.
+      - name: Trivy filesystem scan — HIGH and CRITICAL gate (fixable only)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
-          severity: CRITICAL
+          severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
           format: table
-
-      - name: Trivy filesystem scan — HIGH (report only)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          severity: HIGH
-          ignore-unfixed: true
-          exit-code: "0"
-          format: table
-          # The DB was just downloaded by the gate step; don't fetch it twice.
-          skip-setup-trivy: true
 
   e2e:
     name: E2E (Playwright)

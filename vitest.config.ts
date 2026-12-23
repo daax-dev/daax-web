@@ -14,6 +14,7 @@ export default defineConfig({
       "**/dist/**",
       "tests/testcontainers/**",
       "tests/integration/**",
+      "tests/image/**",
     ],
   },
   resolve: {

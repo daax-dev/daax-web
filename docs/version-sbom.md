@@ -258,8 +258,8 @@ cosign verify-attestation --type cyclonedx --certificate-oidc-issuer "$ISSUER" \
   | jq -r .payload | base64 -d | jq '.predicate.components | length'
 ```
 
-On PRs, `ci.yml`'s trivy filesystem scan is a gate for fixable `CRITICAL`
-findings and report-only for `HIGH`. The `daax-web` and `daax-terminal` images
+On PRs, `ci.yml`'s trivy filesystem scan is a gate for fixable `HIGH`
+and `CRITICAL` findings in production dependencies. The `daax-web` and `daax-terminal` images
 it builds are also scanned with the publish gate's exact settings.
 `ci-code-server.yml` does the same for code-server on PRs that change
 `deploy/code-server/` or a workflow. PR scans cover amd64 only, and cannot catch
