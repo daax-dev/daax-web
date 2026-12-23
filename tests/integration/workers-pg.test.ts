@@ -39,7 +39,7 @@ import {
   listWorkers,
   markRunStarted,
   pruneRuns,
-  recentFinishedStatuses,
+  recentAutomaticStatuses,
   requestCancel,
   setExecutorRef,
   updateGoal,
@@ -538,7 +538,7 @@ describe.skipIf(!configured)("digital workers store (Postgres)", () => {
     ).toBe(4);
   });
 
-  it("lastRunsByWorker, listRuns, recentFinishedStatuses and latestBrief", async () => {
+  it("lastRunsByWorker, listRuns, recentAutomaticStatuses and latestBrief", async () => {
     const a = await newWorker("last-a");
     const b = await newWorker("last-b");
     const a1 = await createRun(a, "adhoc", "1", null);
@@ -557,8 +557,17 @@ describe.skipIf(!configured)("digital workers store (Postgres)", () => {
       a1.id,
     ]);
     expect((await listRuns(a.id, 1)).map((r) => r.id)).toEqual([a3.id]);
-    expect(await recentFinishedStatuses(a.id, 3)).toEqual([
-      "failed",
+    // Questions an operator asks say nothing about the worker's own schedule.
+    expect(await recentAutomaticStatuses(a.id, 3)).toEqual([]);
+    await finishRun(a3.id, { status: "failed", error: "x" });
+    const s1 = await createRun(a, "schedule", "", null);
+    await finishRun(s1.id, { status: "succeeded" });
+    const c1 = await createRun(a, "continuous", "", null);
+    await finishRun(c1.id, { status: "timeout", error: "x" });
+    const a4 = await createRun(a, "adhoc", "4", null);
+    await finishRun(a4.id, { status: "failed", error: "x" });
+    expect(await recentAutomaticStatuses(a.id, 3)).toEqual([
+      "timeout",
       "succeeded",
     ]);
 

@@ -34,7 +34,7 @@ const st = vi.hoisted(() => ({
   appendRunEvent: vi.fn(),
   setExecutorRef: vi.fn(),
   finishRun: vi.fn(async (_id: string, r: object) => r),
-  recentFinishedStatuses: vi.fn(async () => []),
+  recentAutomaticStatuses: vi.fn(async () => []),
   updateWorker: vi.fn(),
 }));
 vi.mock("@/lib/workers/store", () => st);
@@ -108,12 +108,12 @@ describe("placementError", () => {
 });
 
 describe("a saved worker is refused when it runs", () => {
-  const saved = (over: object) => {
+  const saved = (over: object, trigger = "schedule") => {
     st.getRun.mockResolvedValue({
       id: "r",
       workerId: "w",
       status: "queued",
-      trigger: "schedule",
+      trigger,
       input: "",
     });
     st.getWorker.mockResolvedValue({
@@ -146,6 +146,15 @@ describe("a saved worker is refused when it runs", () => {
     expect(mcp.resolveMcpServers).not.toHaveBeenCalled();
     expect(cp.spawn).not.toHaveBeenCalled();
     expect(sdk.query).not.toHaveBeenCalled();
+  });
+
+  it("only a failed automatic run is checked for auto-pause", async () => {
+    saved({ executor: "host" }, "adhoc");
+    await executeRun("r", new AbortController().signal);
+    expect(st.recentAutomaticStatuses).not.toHaveBeenCalled();
+    saved({ executor: "host" });
+    await executeRun("r", new AbortController().signal);
+    expect(st.recentAutomaticStatuses).toHaveBeenCalledTimes(1);
   });
 
   it("host mode still runs the agent-sdk engine", async () => {

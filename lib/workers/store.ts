@@ -526,14 +526,15 @@ export async function countAutomaticRunsSince(
   return Number(res.rows[0]?.n ?? 0);
 }
 
-/** Statuses of the most recent finished runs, newest first. */
-export async function recentFinishedStatuses(
+/** Statuses of the most recent finished automatic runs, newest first. */
+export async function recentAutomaticStatuses(
   workerId: string,
   n: number,
 ): Promise<RunStatus[]> {
   const res = await query<{ status: RunStatus }>(
     `SELECT status FROM worker_runs
       WHERE worker_id = $1 AND finished_at IS NOT NULL
+        AND trigger IN ('schedule','continuous')
       ORDER BY finished_at DESC LIMIT $2`,
     [workerId, n],
   );

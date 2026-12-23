@@ -11,8 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { recentFinishedStatuses, updateWorker } = vi.hoisted(() => ({
-  recentFinishedStatuses: vi.fn(),
+const { recentAutomaticStatuses, updateWorker } = vi.hoisted(() => ({
+  recentAutomaticStatuses: vi.fn(),
   updateWorker: vi.fn(),
 }));
 vi.mock("@/lib/workers/store", () => ({
@@ -22,7 +22,7 @@ vi.mock("@/lib/workers/store", () => ({
   getWorker: vi.fn(),
   listGoals: vi.fn(),
   markRunStarted: vi.fn(),
-  recentFinishedStatuses,
+  recentAutomaticStatuses,
   setExecutorRef: vi.fn(),
   updateWorker,
 }));
@@ -241,14 +241,14 @@ describe("applyFailurePolicy", () => {
     ({ id: "w1", runMode: "schedule", enabled: true, ...over }) as Worker;
 
   beforeEach(() => {
-    recentFinishedStatuses.mockReset();
+    recentAutomaticStatuses.mockReset();
     updateWorker.mockReset();
   });
 
   it("pauses after 3 consecutive failed/timeout runs with a reason", async () => {
-    recentFinishedStatuses.mockResolvedValue(["failed", "timeout", "failed"]);
+    recentAutomaticStatuses.mockResolvedValue(["failed", "timeout", "failed"]);
     await expect(applyFailurePolicy(worker())).resolves.toBe(true);
-    expect(recentFinishedStatuses).toHaveBeenCalledWith(
+    expect(recentAutomaticStatuses).toHaveBeenCalledWith(
       "w1",
       FAILURE_PAUSE_THRESHOLD,
     );
@@ -259,14 +259,14 @@ describe("applyFailurePolicy", () => {
   });
 
   it("continuous workers are paused too", async () => {
-    recentFinishedStatuses.mockResolvedValue(["failed", "failed", "failed"]);
+    recentAutomaticStatuses.mockResolvedValue(["failed", "failed", "failed"]);
     await expect(
       applyFailurePolicy(worker({ runMode: "continuous" })),
     ).resolves.toBe(true);
   });
 
   it("adhoc workers are never paused", async () => {
-    recentFinishedStatuses.mockResolvedValue(["failed", "failed", "failed"]);
+    recentAutomaticStatuses.mockResolvedValue(["failed", "failed", "failed"]);
     await expect(
       applyFailurePolicy(worker({ runMode: "adhoc" })),
     ).resolves.toBe(false);
@@ -274,7 +274,7 @@ describe("applyFailurePolicy", () => {
   });
 
   it("already-disabled workers are left alone", async () => {
-    recentFinishedStatuses.mockResolvedValue(["failed", "failed", "failed"]);
+    recentAutomaticStatuses.mockResolvedValue(["failed", "failed", "failed"]);
     await expect(applyFailurePolicy(worker({ enabled: false }))).resolves.toBe(
       false,
     );
@@ -287,7 +287,7 @@ describe("applyFailurePolicy", () => {
     [["failed", "failed"]],
     [[]],
   ])("mixed or short history %j is not paused", async (statuses) => {
-    recentFinishedStatuses.mockResolvedValue(statuses);
+    recentAutomaticStatuses.mockResolvedValue(statuses);
     await expect(applyFailurePolicy(worker())).resolves.toBe(false);
     expect(updateWorker).not.toHaveBeenCalled();
   });

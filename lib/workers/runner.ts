@@ -37,7 +37,7 @@ import {
   getWorker,
   listGoals,
   markRunStarted,
-  recentFinishedStatuses,
+  recentAutomaticStatuses,
   setExecutorRef,
   updateWorker,
 } from "./store";
@@ -175,10 +175,10 @@ export function redactEvent(e: RunEvent, knownValues: string[]): RunEvent {
   };
 }
 
-/** Pause an automatic worker whose last N runs all failed. */
+/** Pause an automatic worker whose last N automatic runs all failed. */
 export async function applyFailurePolicy(worker: Worker): Promise<boolean> {
   if (worker.runMode === "adhoc" || !worker.enabled) return false;
-  const recent = await recentFinishedStatuses(
+  const recent = await recentAutomaticStatuses(
     worker.id,
     FAILURE_PAUSE_THRESHOLD,
   );
@@ -364,7 +364,9 @@ export async function executeRun(
     }
     return finishRun(runId, { status: "failed", error: message });
   } finally {
-    if (status === "failed" || status === "timeout") {
+    const automatic =
+      run.trigger === "schedule" || run.trigger === "continuous";
+    if (automatic && (status === "failed" || status === "timeout")) {
       const fresh = await getWorker(worker.id).catch(() => null);
       if (fresh) await applyFailurePolicy(fresh).catch(() => false);
     }

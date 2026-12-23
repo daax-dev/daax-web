@@ -14,7 +14,7 @@ const st = vi.hoisted(() => ({
   appendRunEvent: vi.fn(),
   setExecutorRef: vi.fn(),
   finishRun: vi.fn(),
-  recentFinishedStatuses: vi.fn(),
+  recentAutomaticStatuses: vi.fn(),
   updateWorker: vi.fn(),
 }));
 vi.mock("@/lib/workers/store", () => st);
@@ -76,7 +76,7 @@ beforeEach(() => {
   st.markRunStarted.mockResolvedValue(true);
   st.listGoals.mockResolvedValue([]);
   st.finishRun.mockImplementation(async (_id: string, r: unknown) => r);
-  st.recentFinishedStatuses.mockResolvedValue([]);
+  st.recentAutomaticStatuses.mockResolvedValue([]);
 });
 
 describe("executeRun never stores the execution nonce", () => {
