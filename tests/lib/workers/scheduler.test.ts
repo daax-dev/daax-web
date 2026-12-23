@@ -490,6 +490,41 @@ describe("WorkerScheduler per-worker schedule cursor", () => {
     expect(st.createRun).toHaveBeenCalledTimes(1);
   });
 
+  it("an occurrence skipped while disabled or over quota is not run later", async () => {
+    const A = worker("A");
+    st.countAutomaticRunsSince.mockResolvedValue(0);
+    st.createRun.mockResolvedValue({});
+    const s = new WorkerScheduler();
+    internals(s).leaderSince = new Date("2026-09-26T07:59:00Z");
+    const pass = (at: string, over: Partial<Worker> = {}) => {
+      st.listWorkers.mockResolvedValue([{ ...A, ...over }]);
+      return internals(s).createDueRuns(new Date(at));
+    };
+    await pass("2026-09-26T08:00:10Z", { enabled: false });
+    await pass("2026-09-26T09:00:00Z");
+    expect(st.createRun).not.toHaveBeenCalled();
+
+    st.countAutomaticRunsSince.mockResolvedValueOnce(10);
+    await pass("2026-09-27T08:00:10Z");
+    await pass("2026-09-27T09:00:00Z");
+    expect(st.createRun).not.toHaveBeenCalled();
+
+    // The next occurrence still runs.
+    await pass("2026-09-28T08:00:10Z");
+    expect(st.createRun).toHaveBeenCalledTimes(1);
+  });
+
+  it("a worker created after leadership does not run an earlier occurrence", async () => {
+    st.listWorkers.mockResolvedValue([
+      { ...worker("A"), createdAt: "2026-09-26T12:00:00Z" },
+    ]);
+    st.countAutomaticRunsSince.mockResolvedValue(0);
+    const s = new WorkerScheduler();
+    internals(s).leaderSince = new Date("2026-09-26T07:00:00Z");
+    await internals(s).createDueRuns(new Date("2026-09-26T12:00:10Z"));
+    expect(st.createRun).not.toHaveBeenCalled();
+  });
+
   it("respects maxRunsPerDay", async () => {
     st.listWorkers.mockResolvedValue([{ ...worker("A"), maxRunsPerDay: 2 }]);
     st.countAutomaticRunsSince.mockResolvedValue(2);

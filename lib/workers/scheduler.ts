@@ -313,16 +313,24 @@ export class WorkerScheduler {
     const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     for (const worker of workers) {
       // Missed fires while daax was down (or before this leader) are not
-      // back-filled: each worker's cursor starts at leadership.
-      const since = this.evaluatedAt.get(worker.id) ?? this.leaderSince;
+      // back-filled, nor are fires skipped on purpose (disabled, already
+      // running, over quota): only an error keeps the cursor. The cursor starts
+      // at leadership, or at its creation when that is later.
+      const created = new Date(worker.createdAt ?? 0);
+      const since =
+        this.evaluatedAt.get(worker.id) ??
+        (this.leaderSince > created ? this.leaderSince : created);
       const last = lastRuns.get(worker.id) ?? null;
       try {
-        if (!automaticTriggerDue(worker, last, since, now)) continue;
-        const count = await countAutomaticRunsSince(worker.id, dayAgo);
-        if (count >= worker.maxRunsPerDay) continue;
-        const trigger =
-          worker.runMode === "schedule" ? "schedule" : "continuous";
-        await createRun(worker, trigger, "", "scheduler");
+        if (
+          automaticTriggerDue(worker, last, since, now) &&
+          (await countAutomaticRunsSince(worker.id, dayAgo)) <
+            worker.maxRunsPerDay
+        ) {
+          const trigger =
+            worker.runMode === "schedule" ? "schedule" : "continuous";
+          await createRun(worker, trigger, "", "scheduler");
+        }
       } catch (err) {
         if (!(err instanceof RunConflictError)) {
           // Leave this worker's cursor where it was; retry next pass.
