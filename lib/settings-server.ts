@@ -9,7 +9,7 @@
  *
  * Client-safe: no server imports.
  */
-import { getSettings, saveSettings, type DaaxSettings } from "./settings";
+import { saveSettings, type DaaxSettings } from "./settings";
 
 export const SERVER_SECURITY_KEYS = [
   "containerImage",
@@ -57,26 +57,66 @@ export async function loadServerSecuritySettings(): Promise<ServerSettingsState>
   }
 }
 
-/** Push the caller's own (unlocked) security values to the server. */
-export async function saveServerSecuritySettings(
-  state: ServerSettingsState,
-  settings: DaaxSettings = getSettings(),
-): Promise<{ ok: boolean; error?: string }> {
-  if (!state.serverSide) return { ok: true };
-  const body: Record<string, unknown> = {};
-  for (const k of SERVER_SECURITY_KEYS) {
-    if (!state.locked.includes(k)) body[k] = settings[k];
-  }
+async function putOwn(
+  own: Record<string, unknown>,
+): Promise<
+  { ok: true; values: Partial<DaaxSettings> } | { ok: false; error: string }
+> {
   try {
     const res = await fetch("/api/settings/user", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ settings: body }),
+      body: JSON.stringify({ settings: own }),
     });
-    if (res.ok) return { ok: true };
-    const err = await res.json().catch(() => ({}));
-    return { ok: false, error: err?.error || `HTTP ${res.status}` };
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) return { ok: true, values: pick(body?.settings ?? {}) };
+    return { ok: false, error: body?.error || `HTTP ${res.status}` };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * Save everything except the server-held keys. For the local operator there
+ * are none, so everything is saved.
+ */
+export function savePreferences(
+  state: ServerSettingsState,
+  settings: DaaxSettings,
+): void {
+  const local: Partial<DaaxSettings> = { ...settings };
+  if (state.serverSide) for (const k of SERVER_SECURITY_KEYS) delete local[k];
+  saveSettings(local);
+}
+
+/**
+ * Save the settings form. Server-held keys go to the server first and reach
+ * the local cache only as the values it accepted; if it refuses, the cache
+ * keeps what it had. Preferences are saved either way.
+ */
+export async function saveAllSettings(
+  state: ServerSettingsState,
+  settings: DaaxSettings,
+): Promise<
+  { ok: true; values: Partial<DaaxSettings> } | { ok: false; error: string }
+> {
+  if (!state.serverSide) {
+    saveSettings(settings);
+    return { ok: true, values: {} };
+  }
+  const own: Record<string, unknown> = {};
+  for (const k of SERVER_SECURITY_KEYS) {
+    if (!state.locked.includes(k)) own[k] = settings[k];
+  }
+  const result = await putOwn(own);
+  if (result.ok) saveSettings({ ...settings, ...result.values });
+  else savePreferences(state, settings);
+  return result;
+}
+
+/** Clear the caller's own server-held values; admin defaults and locks stay. */
+export async function resetServerSecuritySettings(
+  state: ServerSettingsState,
+): Promise<{ ok: boolean; error?: string }> {
+  return state.serverSide ? putOwn({}) : { ok: true };
 }

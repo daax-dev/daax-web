@@ -48,7 +48,6 @@ import Link from "next/link";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   getSettings,
-  saveSettings,
   clearSettings,
   DEFAULT_SETTINGS,
   DEFAULT_PLUGINS,
@@ -73,7 +72,9 @@ import {
 } from "@/lib/settings";
 import {
   loadServerSecuritySettings,
-  saveServerSecuritySettings,
+  resetServerSecuritySettings,
+  saveAllSettings,
+  savePreferences,
   type ServerSettingsState,
 } from "@/lib/settings-server";
 import { ContainerImageSelector } from "@/components/settings/ContainerImageSelector";
@@ -484,13 +485,16 @@ function SettingsInner() {
     }
   };
 
-  const handleSave = async () => {
+  const isLocked = (key: string) => serverSettings.locked.includes(key);
+
+  const handleSave = async (): Promise<boolean> => {
     // Save settings. This notifies subscribers, and the shared ProjectProvider
     // subscription refreshes the project context with the new base path.
-    saveSettings(settings);
+    const result = await saveAllSettings(serverSettings, settings);
+    setServerSaveError(result.ok ? null : result.error);
+    if (!result.ok) return false;
+    setSettings((prev) => ({ ...prev, ...result.values }));
     setSaved(true);
-    const server = await saveServerSecuritySettings(serverSettings, settings);
-    setServerSaveError(server.ok ? null : (server.error ?? "save failed"));
 
     // Refresh only this page's own directory list. The shared project context
     // is already refreshed by the settings subscription above, so the previous
@@ -502,6 +506,7 @@ function SettingsInner() {
     }
 
     setTimeout(() => setSaved(false), 2000);
+    return true;
   };
 
   const handleBasePathChange = (value: string) => {
@@ -535,7 +540,11 @@ function SettingsInner() {
       return nextSet;
     });
 
-  const handleReset = () => {
+  const handleReset = async () => {
+    // The server's copy first: the reload below reads it back.
+    const server = await resetServerSecuritySettings(serverSettings);
+    setServerSaveError(server.ok ? null : (server.error ?? "reset failed"));
+    if (!server.ok) return;
     // Clear localStorage first
     clearSettings();
     // Then set to defaults
@@ -587,6 +596,7 @@ function SettingsInner() {
                   <div className="flex gap-2">
                     <Input
                       id="basePath"
+                      disabled={isLocked("basePath")}
                       value={settings.basePath}
                       onChange={(e) => handleBasePathChange(e.target.value)}
                       placeholder={getEffectiveDefaults().basePath}
@@ -904,7 +914,7 @@ function SettingsInner() {
                     size="sm"
                     onClick={() => {
                       // Save current settings to trigger menu refresh
-                      saveSettings(settings);
+                      savePreferences(serverSettings, settings);
                       setSaved(true);
                       setTimeout(() => setSaved(false), 1000);
                     }}
@@ -1146,6 +1156,7 @@ function SettingsInner() {
                   </Label>
                   <Input
                     id="containerImage"
+                    disabled={isLocked("containerImage")}
                     value={settings.containerImage}
                     onChange={(e) =>
                       setSettings({
@@ -1626,6 +1637,7 @@ function SettingsInner() {
                   <button
                     id="claudeSkipPermissions"
                     role="switch"
+                    disabled={isLocked("claudeSkipPermissions")}
                     aria-checked={settings.claudeSkipPermissions}
                     onClick={() =>
                       setSettings({
@@ -1633,7 +1645,7 @@ function SettingsInner() {
                         claudeSkipPermissions: !settings.claudeSkipPermissions,
                       })
                     }
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       settings.claudeSkipPermissions ? "bg-primary" : "bg-muted"
                     }`}
                   >
@@ -2728,7 +2740,7 @@ function SettingsInner() {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          saveSettings(settings);
+                          savePreferences(serverSettings, settings);
                           setSaved(true);
                           setTimeout(() => setSaved(false), 1000);
                         }}
@@ -3797,7 +3809,7 @@ function SettingsInner() {
             variant="outline"
             onClick={async () => {
               // Save and wait for it to complete
-              await handleSave();
+              if (!(await handleSave())) return;
               // Force page reload to ensure all components pick up new settings
               setTimeout(() => window.location.reload(), 200);
             }}

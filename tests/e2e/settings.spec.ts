@@ -55,3 +55,55 @@ test.describe("Settings", () => {
     }
   });
 });
+
+/** Settings held by the server, answered here so no signed-in user is needed. */
+test.describe("Server-held settings", () => {
+  const KEY = "daax-settings";
+  const cached = (page: import("@playwright/test").Page) =>
+    page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}"), KEY);
+
+  test("locked fields are read-only; a refused save is not cached; reset clears the server copy", async ({
+    page,
+  }) => {
+    const puts: unknown[] = [];
+    let status = 503;
+    await page.route("**/api/settings/user", async (route) => {
+      if (route.request().method() === "PUT") {
+        puts.push(route.request().postDataJSON().settings);
+        if (status !== 200)
+          return route.fulfill({ status, json: { error: "store is down" } });
+      }
+      return route.fulfill({
+        json: {
+          serverSide: true,
+          locked: ["containerImage", "claudeSkipPermissions"],
+          settings: {
+            basePath: "~/held",
+            containerImage: "jpoley/daax-agents:locked",
+            claudeSkipPermissions: false,
+          },
+        },
+      });
+    });
+    await page.goto("/settings");
+    await expect(page.locator("#basePath")).toHaveValue("~/held");
+    await expect(page.locator("#containerImage")).toHaveValue(
+      "jpoley/daax-agents:locked",
+    );
+    await expect(page.locator("#containerImage")).toBeDisabled();
+    await expect(page.locator("#claudeSkipPermissions")).toBeDisabled();
+    await expect(page.locator("#basePath")).toBeEnabled();
+
+    await page.locator("#basePath").fill("~/refused");
+    await page.getByRole("button", { name: "Save Settings" }).click();
+    await expect(page.getByText(/store is down/)).toBeVisible();
+    expect(puts.pop()).toEqual({ basePath: "~/refused" });
+    expect((await cached(page)).basePath).toBe("~/held");
+
+    status = 200;
+    const reloaded = page.waitForEvent("load");
+    await page.getByRole("button", { name: "Reset to Defaults" }).click();
+    await reloaded;
+    expect(puts.pop()).toEqual({});
+  });
+});
