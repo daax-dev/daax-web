@@ -330,6 +330,9 @@ async function listViaHttp(
         ? { ...headers, "mcp-session-id": sessionId }
         : headers,
       body: JSON.stringify(body),
+      // The guard checked this address only, so a redirect is an error, as in
+      // app/api/mcp/tools.
+      redirect: "error",
       signal: signal
         ? AbortSignal.any([signal, AbortSignal.timeout(LIST_TIMEOUT_MS)])
         : AbortSignal.timeout(LIST_TIMEOUT_MS),

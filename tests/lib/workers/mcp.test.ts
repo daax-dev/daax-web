@@ -8,6 +8,8 @@ import {
   afterEach,
 } from "vitest";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -369,6 +371,38 @@ rl.on("line", (l) => {
 
 describe("listServerTools (http)", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each([302, 307])("does not follow a %i redirect", async (status) => {
+    // Only the first address is checked by the guard, so a second one named
+    // by a redirect must never be contacted.
+    let reached = 0;
+    const target = createServer((_req, res) => {
+      reached++;
+      res.setHeader("content-type", "application/json");
+      res.end('{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}');
+    });
+    const listen = (s: Server) =>
+      new Promise<string>((done) =>
+        s.listen(0, "127.0.0.1", () =>
+          done(`http://127.0.0.1:${(s.address() as AddressInfo).port}/mcp`),
+        ),
+      );
+    const targetUrl = await listen(target);
+    const front = createServer((_req, res) => {
+      res.writeHead(status, { location: targetUrl });
+      res.end();
+    });
+    const url = await listen(front);
+    try {
+      await expect(
+        listServerTools({ id: "remote", type: "http", url, env: {} }),
+      ).rejects.toThrow();
+      expect(reached).toBe(0);
+    } finally {
+      front.close();
+      target.close();
+    }
+  });
 
   it("completes the handshake (notifications/initialized) before tools/list", async () => {
     const methods: string[] = [];
