@@ -212,7 +212,19 @@ export function codexConfigToml(
 ): string {
   const lines: string[] = [];
   if (model) lines.push(`model = ${tomlString(model)}`);
-  lines.push('approval_policy = "never"', 'sandbox_mode = "read-only"', "");
+  lines.push(
+    'approval_policy = "never"',
+    'sandbox_mode = "read-only"',
+    "",
+    // The read-only sandbox still lets a shell read any file, so there is no
+    // shell, like the other engines (ALWAYS_DENIED). Apps and plugins come with
+    // the login and would bypass the per-server allow-list.
+    "[features]",
+    "shell_tool = false",
+    "apps = false",
+    "plugins = false",
+    "",
+  );
   for (const s of servers) {
     lines.push(`[mcp_servers.${tomlString(s.id)}]`);
     if (s.type === "http") {

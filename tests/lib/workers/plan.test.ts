@@ -304,6 +304,10 @@ describe("codexConfigToml / codexCommand", () => {
     expect(toml).toContain('model = "gpt-5.5"');
     expect(toml).toContain('approval_policy = "never"');
     expect(toml).toContain('sandbox_mode = "read-only"');
+    // No shell, and no tools attached to the login (only the listed servers).
+    expect(toml.split("[features]\n")[1].split("\n\n")[0]).toBe(
+      "shell_tool = false\napps = false\nplugins = false",
+    );
     expect(toml).toContain('[mcp_servers."backlog"]');
     expect(toml).toContain('command = "backlog"');
     expect(toml).toContain('args = ["mcp", "start"]');

@@ -116,6 +116,10 @@ engine `agent-sdk` and executor `host`, both when a worker is saved and when it
 runs (`lib/workers/placement.ts`). Use `claude-cli` or `codex-cli` with executor
 `auto` or `container`. Both choices stay available in host mode.
 
+`codex-cli` runs with its shell tool, apps and plugins switched off, so it reads
+through the worker's MCP servers and the project signals only; `claude-cli` also
+has its built-in Read, Glob and Grep.
+
 A worker container sees an empty `<workspace>/.daax`, like the interactive agent
 containers, and receives only its own engine's login. A `workingDir` inside
 `.daax` is refused in both modes.
