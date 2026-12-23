@@ -16,7 +16,7 @@ import type { WebSocket } from "ws";
 vi.hoisted(() => {
   process.env.HOST_WORKSPACE_PATH = "/srv/ws";
 });
-const fsState = vi.hoisted(() => ({ mkdirFails: false }));
+const fsState = vi.hoisted(() => ({ mkdirFails: false, daaxIsLink: false }));
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
   // /.dockerenv → container mode; /workspace/.daax exists (as it does in a
@@ -34,11 +34,16 @@ vi.mock("node:fs", async (importOriginal) => {
     }
     return (actual.mkdirSync as (...a: unknown[]) => unknown)(...args);
   };
+  const lstatSync = (...args: unknown[]) =>
+    String(args[0]) === "/workspace/.daax"
+      ? { isSymbolicLink: () => fsState.daaxIsLink }
+      : (actual.lstatSync as (...a: unknown[]) => unknown)(...args);
   return {
     ...actual,
     existsSync,
     mkdirSync,
-    default: { ...actual, existsSync, mkdirSync },
+    lstatSync,
+    default: { ...actual, existsSync, mkdirSync, lstatSync },
   };
 });
 
@@ -450,6 +455,20 @@ describe("server-side settings from the ticket", () => {
     const ws = await connect({ ticket: userTicket(A) });
     expect(ws.close).toHaveBeenCalledWith(1011, "workspace not ready");
     expect(h.spawn).not.toHaveBeenCalled();
+  });
+
+  it("refuses to start when .daax is a symlink", async () => {
+    fsState.daaxIsLink = true;
+    try {
+      const ws = await connect({
+        ticket: userTicket(A),
+        query: { cwd: "/workspace", mount: "/workspace" },
+      });
+      expect(ws.close).toHaveBeenCalledWith(1011, "workspace not ready");
+      expect(h.spawn).not.toHaveBeenCalled();
+    } finally {
+      fsState.daaxIsLink = false;
+    }
   });
 
   it("a mount that does not contain .daax gets no shadow", async () => {

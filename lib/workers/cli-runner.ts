@@ -18,7 +18,6 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -36,7 +35,10 @@ import {
   HOST_WORKSPACE_PATH,
 } from "@/server/config/constants";
 import { getClaudeAuthHostPath } from "@/server/docker/auth-paths";
-import { daaxShadowArgs } from "@/server/docker/daax-shadow";
+import {
+  assertDaaxDirNotLink,
+  daaxShadowArgs,
+} from "@/server/docker/daax-shadow";
 import {
   CodexAccumulator,
   LineTail,
@@ -186,14 +188,10 @@ function makeRunDir(runId: string, mode: "host" | "container"): RunDir {
     chmodSync(local, 0o700);
     return { local, engineView: local };
   }
+  assertDaaxDirNotLink(CONTAINER_WORKSPACE_PATH);
   // Must be on the mounted workspace so the Docker host can bind-mount it.
   const local = join(CONTAINER_WORKSPACE_PATH, ".daax", "workers", runId);
   mkdirSync(local, { recursive: true, mode: 0o700 });
-  // The run container hides this directory by path (daaxShadowArgs). If it were
-  // a link, its contents would still be visible at the link's target.
-  if (lstatSync(join(CONTAINER_WORKSPACE_PATH, ".daax")).isSymbolicLink()) {
-    throw new Error("<workspace>/.daax must be a directory, not a symlink");
-  }
   return { local, engineView: IN_CONTAINER_RUN_DIR, host: toHostPath(local) };
 }
 

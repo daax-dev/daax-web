@@ -46,6 +46,7 @@ import {
   scheduleCommand,
 } from "./command-handler";
 import { resolveWorkspaceRoot, isValidPath } from "../../lib/worktree-manager";
+import { assertDaaxDirNotLink } from "../docker/daax-shadow";
 import {
   hasPermission,
   ownerKeyFor,
@@ -309,6 +310,7 @@ export async function handleConnection(
   const daaxDir = join(resolveWorkspaceRoot(), ".daax");
   if (HOST_WORKSPACE_PATH) {
     try {
+      assertDaaxDirNotLink(resolveWorkspaceRoot());
       mkdirSync(daaxDir, { recursive: true });
     } catch (err) {
       // Fail closed: without .daax the shadow cannot be guaranteed, and the
