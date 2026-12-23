@@ -171,7 +171,9 @@ each goal, surface risks and blockers early, and propose the next concrete step.
   milestones, decisions; (in `act` mode) create/edit tasks.
 - Project signals — `git status`, recent commits, open PRs and recent CI runs
   collected by daax itself with fixed read-only commands (`lib/workers/signals.ts`)
-  and placed in the prompt. The agent has no shell.
+  and placed in the prompt. The agent has no shell. Host mode only: in container
+  mode the web process runs no git or gh in the workspace, and every signal reads
+  "not available".
 - Optional: a GitHub MCP server added from the `/mcp` configuration (a `ref`, so
   its token is never stored with the worker).
 
