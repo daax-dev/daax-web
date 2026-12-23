@@ -591,7 +591,21 @@ export async function createWorktree(
     { cwd: containerProjectPath },
   );
 
-  if (owner) recordWorktreeOwner(containerWorktreePath, owner);
+  if (owner) {
+    try {
+      recordWorktreeOwner(containerWorktreePath, owner);
+    } catch (error) {
+      // Without a record its creator could neither see nor delete it, and a
+      // retry would find the branch taken. Both were created just above.
+      const undo = (...args: string[]) =>
+        execFileAsync("git", args, { cwd: containerProjectPath }).catch((e) =>
+          console.error("Failed to undo worktree creation:", e),
+        );
+      await undo("worktree", "remove", "--force", containerWorktreePath);
+      await undo("branch", "-D", branchName);
+      throw error;
+    }
+  }
 
   // Get commit hash
   const { stdout: commit } = await execFileAsync("git", ["rev-parse", "HEAD"], {

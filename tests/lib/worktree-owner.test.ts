@@ -78,6 +78,22 @@ describe.skipIf(!hasGit)("worktree owner markers", () => {
     expect(existsSync(process.env.DAAX_WORKTREE_OWNERS_FILE!)).toBe(true);
   });
 
+  it("leaves no worktree or branch behind when the owner cannot be recorded", async () => {
+    const good = process.env.DAAX_WORKTREE_OWNERS_FILE;
+    // A path below a file can never be created.
+    process.env.DAAX_WORKTREE_OWNERS_FILE = join(good!, "x", "owners.json");
+    const create = () =>
+      createWorktree({ projectPath: repo, branchName: "retry-me", owner: A });
+    try {
+      await expect(create()).rejects.toThrow();
+    } finally {
+      process.env.DAAX_WORKTREE_OWNERS_FILE = good;
+    }
+    expect(existsSync(join(repo, ".worktrees", "retry-me"))).toBe(false);
+    // The same request works once the state directory does.
+    expect((await create()).owner).toBe(A);
+  });
+
   it("forgetting a worktree drops its owner record", async () => {
     const wt = await createWorktree({
       projectPath: repo,
