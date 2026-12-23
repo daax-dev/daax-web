@@ -15,6 +15,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireRole } from "@/lib/auth";
+import { upstreamPath } from "@/lib/provenance-admin-path";
 import { provenanceAuth, tokenRejected } from "@/lib/provenance-service-token";
 
 const PROVENANCE_API_URL =
@@ -30,11 +31,14 @@ async function proxyRequest(
   method: string,
 ) {
   try {
+    const { path } = await context.params;
+    const pathStr = upstreamPath(path);
+    if (!pathStr) {
+      return NextResponse.json({ error: "Invalid path" }, { status: 400 });
+    }
+
     const auth = provenanceAuth(method);
     if (!auth.ok) return auth.response;
-
-    const { path } = await context.params;
-    const pathStr = path.join("/");
 
     // Build the backend URL with query params
     const url = new URL(`${PROVENANCE_API_URL}/api/v1/admin/tables/${pathStr}`);

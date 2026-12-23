@@ -35,7 +35,8 @@ type Handler = (
 ) => Promise<Response>;
 
 let server: Server;
-let seen: { method?: string; headers: IncomingHttpHeaders }[] = [];
+let seen: { method?: string; url?: string; headers: IncomingHttpHeaders }[] =
+  [];
 let respond: (res: ServerResponse) => void;
 let routes: Record<string, Record<string, Handler>>;
 let logged: () => string;
@@ -47,7 +48,7 @@ const json = (status: number, body: unknown) => (res: ServerResponse) => {
 
 beforeAll(async () => {
   server = createServer((req, res) => {
-    seen.push({ method: req.method, headers: req.headers });
+    seen.push({ method: req.method, url: req.url, headers: req.headers });
     req.resume();
     req.on("end", () => respond(res));
   });
@@ -96,14 +97,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function call(route: string, method: string) {
+/** `path` is as in the request line; Next decodes each segment for the route. */
+async function call(route: string, method: string, path = "x/1") {
   const response = await routes[route][method](
-    new NextRequest(`http://localhost/api/provenance-admin/${route}/x/1`, {
+    new NextRequest("http://localhost/api/provenance-admin", {
       method,
       body: method === "GET" || method === "DELETE" ? undefined : "{}",
       headers: { Authorization: BROWSER_AUTH },
     }),
-    { params: Promise.resolve({ path: ["x", "1"] }) },
+    {
+      params: Promise.resolve({
+        path: path.split("/").map(decodeURIComponent),
+      }),
+    },
   );
   const text = await response.text();
   const headers = JSON.stringify([...response.headers]);
@@ -205,5 +211,57 @@ describe("provenance admin proxies: service token (#540)", () => {
     const { status, text, headers } = await call("tables", "POST");
     expect(status).toBe(503);
     expect(text + headers + logged()).not.toContain(TOKEN);
+  });
+});
+
+describe("provenance admin proxies: path segments (#540)", () => {
+  const ESCAPES = [
+    "..%2f..%2fbuilds",
+    "x/..%2F..%2F..%2Fbuilds",
+    "%2e%2E",
+    "x/%2E%2e/1",
+    "x/.",
+    "x/%2e",
+    "x/a%2fb",
+    "x/a%5cb",
+    "x/..%5c..%5cbuilds",
+    "x//1",
+    "",
+  ];
+  it.each([...WRITES, ...READS])(
+    "%s %s refuses a segment that could change the path",
+    async (route, method) => {
+      for (const path of ESCAPES) {
+        const { status } = await call(route, method, path);
+        expect(status, `path "${path}"`).toBe(400);
+      }
+      expect(seen).toHaveLength(0);
+    },
+  );
+
+  // Escaped the way Go escapes a path. Provenance's router hands the handler
+  // the undecoded text when the request escapes more or less than that, so an
+  // id such as "a:b" sent as "a%3Ab" would not be found.
+  it.each([
+    ["42", "42"],
+    [
+      "9f1c2d3e-0000-4000-8000-00000000abcd",
+      "9f1c2d3e-0000-4000-8000-00000000abcd",
+    ],
+    ["a%20b", "a%20b"],
+    ["sha256:ab@c&d=e+f$g,h;i", "sha256:ab@c&d=e+f$g,h;i"],
+    ["a%3Fb%23c", "a%3Fb%23c"],
+    ["a%25b", "a%25b"],
+    ["%C3%A9", "%C3%A9"],
+    ["it's(1)!*", "it%27s%281%29%21%2A"],
+    ["a..b", "a..b"],
+    // Double encoded: a literal "%2e%2e", not a parent directory.
+    ["%252e%252E", "%252e%252E"],
+  ])("sends the id %s upstream as %s", async (id, sent) => {
+    for (const [route, method] of [...WRITES, ...READS]) {
+      seen = [];
+      expect((await call(route, method, `x/${id}`)).status).toBe(200);
+      expect(seen[0].url).toBe(`/api/v1/admin/${route}/x/${sent}`);
+    }
   });
 });
