@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from "@/lib/settings";
 import {
+  loadServerSecuritySettings,
   resetServerSecuritySettings,
   saveAllSettings,
   savePreferences,
@@ -101,6 +102,38 @@ it("savePreferences leaves server-held values alone", () => {
   expect(getSettings()).toMatchObject({
     basePath: "~/old",
     viteAllowedHosts: ["a.example"],
+  });
+});
+
+describe("loadServerSecuritySettings", () => {
+  const load = (settings: object) => {
+    reply(200, { serverSide: true, settings, locked: [] });
+    return loadServerSecuritySettings();
+  };
+
+  it("returns a key to its default once the server stops supplying it", async () => {
+    await load({ basePath: "~/admin", claudeSkipPermissions: false });
+    expect(getSettings().basePath).toBe("~/admin");
+    await load({ claudeSkipPermissions: false });
+    expect(getSettings()).toMatchObject({
+      basePath: DEFAULT_SETTINGS.basePath,
+      claudeSkipPermissions: false,
+    });
+  });
+
+  it("does the same for a value this browser saved to the server", async () => {
+    reply(200, { settings: { basePath: "~/new" } });
+    await saveAllSettings(held, edited);
+    await load({});
+    expect(getSettings().basePath).toBe(DEFAULT_SETTINGS.basePath);
+  });
+
+  it("keeps a browser value the server has never held", async () => {
+    await load({});
+    expect(getSettings()).toMatchObject({
+      basePath: "~/old",
+      claudeSkipPermissions: false,
+    });
   });
 });
 

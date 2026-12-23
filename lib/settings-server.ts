@@ -9,7 +9,11 @@
  *
  * Client-safe: no server imports.
  */
-import { saveSettings, type DaaxSettings } from "./settings";
+import {
+  getEffectiveDefaults,
+  saveSettings,
+  type DaaxSettings,
+} from "./settings";
 
 export const SERVER_SECURITY_KEYS = [
   "containerImage",
@@ -36,6 +40,36 @@ function pick(src: Record<string, unknown>): Partial<DaaxSettings> {
   return out as Partial<DaaxSettings>;
 }
 
+/** Which cached keys came from the server, so a cleared one can be noticed. */
+const SUPPLIED_KEY = "daax-server-supplied-settings";
+
+/**
+ * Cache the server's values. A key it supplied before and now omits was cleared
+ * there, so it returns to its default. A browser value the server never held
+ * (saved before settings moved to the server) is kept.
+ */
+function cacheServerValues(
+  values: Partial<DaaxSettings>,
+  rest: Partial<DaaxSettings> = {},
+): void {
+  let before: unknown = [];
+  try {
+    before = JSON.parse(localStorage.getItem(SUPPLIED_KEY) ?? "[]");
+  } catch {
+    // Unreadable: treat as nothing supplied.
+  }
+  const defaults = getEffectiveDefaults();
+  const cleared = SERVER_SECURITY_KEYS.filter(
+    (k) => Array.isArray(before) && before.includes(k) && !(k in values),
+  );
+  saveSettings({
+    ...rest,
+    ...Object.fromEntries(cleared.map((k) => [k, defaults[k]])),
+    ...values,
+  });
+  localStorage.setItem(SUPPLIED_KEY, JSON.stringify(Object.keys(values)));
+}
+
 /**
  * Pull the effective server values into the localStorage cache. Network or
  * server errors leave the cache as it is (the terminal still enforces locks).
@@ -46,8 +80,7 @@ export async function loadServerSecuritySettings(): Promise<ServerSettingsState>
     if (!res.ok) return NONE;
     const body = await res.json();
     if (!body?.serverSide) return NONE;
-    const values = pick(body.settings ?? {});
-    if (Object.keys(values).length > 0) saveSettings(values);
+    cacheServerValues(pick(body.settings ?? {}));
     return {
       serverSide: true,
       locked: Array.isArray(body.locked) ? body.locked : [],
@@ -109,7 +142,7 @@ export async function saveAllSettings(
     if (!state.locked.includes(k)) own[k] = settings[k];
   }
   const result = await putOwn(own);
-  if (result.ok) saveSettings({ ...settings, ...result.values });
+  if (result.ok) cacheServerValues(result.values, settings);
   else savePreferences(state, settings);
   return result;
 }
