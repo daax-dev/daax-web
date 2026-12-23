@@ -57,6 +57,15 @@ vi.mock("@/lib/workers/scheduler", () => ({
     cancel: vi.fn(),
   }),
 }));
+const mode = vi.hoisted(() => ({ container: false }));
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  const existsSync: typeof actual.existsSync = (p) =>
+    p === "/.dockerenv" || p === "/run/.containerenv"
+      ? p === "/.dockerenv" && mode.container
+      : actual.existsSync(p);
+  return { ...actual, existsSync, default: { ...actual, existsSync } };
+});
 vi.mock("@/lib/workers/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/workers/http")>()),
   engineAvailability: () => ({
@@ -123,6 +132,8 @@ const goalCtx = (goalId = "g1") => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mode.container = false;
+  vi.stubEnv("HOST_WORKSPACE_PATH", "");
   m.isDbConfigured.mockReturnValue(true);
   allow();
 });
@@ -303,6 +314,57 @@ describe("POST /api/workers", () => {
     expect(res.status).toBe(400);
     expect(m.createWorker).not.toHaveBeenCalled();
   });
+});
+
+describe("engine and executor by deployment mode (#538)", () => {
+  const create = (over: object) =>
+    createPOST(
+      req("/api/workers", "POST", { slug: "my-worker", name: "Mine", ...over }),
+    );
+  const patch = (body: object) => PATCH(req("/x", "PATCH", body), ctx("tpm"));
+
+  beforeEach(() => {
+    m.createWorker.mockImplementation(async (i) => workerFixture(i));
+    m.updateWorker.mockImplementation(async (_id, p) => workerFixture(p));
+  });
+
+  it.each([
+    [{ engine: "agent-sdk" }, /use engine "claude-cli" or "codex-cli"/],
+    [{ executor: "host" }, /use executor "auto" or "container"/],
+  ])("container mode: create and update refuse %j", async (over, message) => {
+    mode.container = true;
+    m.getWorker.mockResolvedValue(null);
+    const created = await create(over);
+    expect(created.status).toBe(400);
+    expect((await created.json()).error).toMatch(message);
+    m.getWorker.mockResolvedValue(workerFixture());
+    const updated = await patch(over);
+    expect(updated.status).toBe(400);
+    expect((await updated.json()).error).toMatch(message);
+    expect(m.createWorker).not.toHaveBeenCalled();
+    expect(m.updateWorker).not.toHaveBeenCalled();
+  });
+
+  it("container mode: a worker saved earlier cannot be enabled, but can be fixed or disabled", async () => {
+    mode.container = true;
+    m.getWorker.mockResolvedValue(workerFixture({ engine: "agent-sdk" }));
+    expect((await patch({ enabled: true })).status).toBe(400);
+    expect((await patch({ enabled: false })).status).toBe(200);
+    expect((await patch({ engine: "claude-cli" })).status).toBe(200);
+    expect((await patch({ engine: "claude-cli", enabled: true })).status).toBe(
+      200,
+    );
+  });
+
+  it.each([{ engine: "agent-sdk" }, { executor: "host" }])(
+    "host mode: create and update accept %j",
+    async (over) => {
+      m.getWorker.mockResolvedValue(null);
+      expect((await create(over)).status).toBe(201);
+      m.getWorker.mockResolvedValue(workerFixture());
+      expect((await patch(over)).status).toBe(200);
+    },
+  );
 });
 
 describe("GET/PATCH/DELETE /api/workers/[id]", () => {

@@ -110,8 +110,15 @@ care which engine ran. The engine is a `workers.engine` column.
   cancel), not by the active-session reaper. Codex in container mode reads its
   login from `<workspace>/.daax/codex/auth.json`.
 
-Selection is automatic from the deployment mode (the same signal
-`connection-handler.ts` uses), overridable per worker.
+Selection is automatic from the deployment mode. When daax itself runs in a
+container, an agent never runs inside daax's own container: the server refuses
+engine `agent-sdk` and executor `host`, both when a worker is saved and when it
+runs (`lib/workers/placement.ts`). Use `claude-cli` or `codex-cli` with executor
+`auto` or `container`. Both choices stay available in host mode.
+
+A worker container sees an empty `<workspace>/.daax`, like the interactive agent
+containers, and receives only its own engine's login. A `workingDir` inside
+`.daax` is refused in both modes.
 
 ### 4.4 One run
 

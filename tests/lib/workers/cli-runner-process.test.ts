@@ -1,7 +1,13 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// These tests cover host mode, also when the suite itself runs in a container.
+vi.mock("@/lib/workers/placement", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/workers/placement")>()),
+  runsInContainer: () => false,
+}));
+
 import { runCliEngine } from "@/lib/workers/cli-runner";
 import type { RunEvent } from "@/types/workers";
 

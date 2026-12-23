@@ -37,6 +37,12 @@ vi.mock("@/lib/workers/workspace", () => ({
   resolveWorkspaceRoot: () => process.cwd(),
 }));
 
+// These tests cover host mode, also when the suite itself runs in a container.
+vi.mock("@/lib/workers/placement", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/workers/placement")>()),
+  placementError: () => null,
+}));
+
 import { executeRun } from "@/lib/workers/runner";
 import { runMarker } from "@/lib/workers/cli-runner";
 

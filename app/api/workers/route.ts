@@ -13,6 +13,7 @@ import {
   readJson,
   serverError,
 } from "@/lib/workers/http";
+import { placementError } from "@/lib/workers/placement";
 import { getScheduler } from "@/lib/workers/scheduler";
 import { listWorkerSummaries } from "@/lib/workers/service";
 import { createWorker, getWorker } from "@/lib/workers/store";
@@ -64,6 +65,8 @@ export async function POST(request: Request) {
   }
   const parsed = parseWorkerCreate(input);
   if (!parsed.ok) return jsonError(400, parsed.error);
+  const refused = placementError(parsed.value);
+  if (refused) return jsonError(400, refused);
 
   try {
     if (await getWorker(parsed.value.slug)) {

@@ -18,6 +18,7 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -35,6 +36,7 @@ import {
   HOST_WORKSPACE_PATH,
 } from "@/server/config/constants";
 import { getClaudeAuthHostPath } from "@/server/docker/auth-paths";
+import { daaxShadowArgs } from "@/server/docker/daax-shadow";
 import {
   CodexAccumulator,
   LineTail,
@@ -43,6 +45,7 @@ import {
   type ParsedLine,
 } from "./events";
 import type { ResolvedMcpServer } from "./mcp";
+import { HOST_EXECUTOR_REFUSED, runsInContainer } from "./placement";
 import {
   claudeCommand,
   claudeMcpConfig,
@@ -186,6 +189,11 @@ function makeRunDir(runId: string, mode: "host" | "container"): RunDir {
   // Must be on the mounted workspace so the Docker host can bind-mount it.
   const local = join(CONTAINER_WORKSPACE_PATH, ".daax", "workers", runId);
   mkdirSync(local, { recursive: true, mode: 0o700 });
+  // The run container hides this directory by path (daaxShadowArgs). If it were
+  // a link, its contents would still be visible at the link's target.
+  if (lstatSync(join(CONTAINER_WORKSPACE_PATH, ".daax")).isSymbolicLink()) {
+    throw new Error("<workspace>/.daax must be a directory, not a symlink");
+  }
   return { local, engineView: IN_CONTAINER_RUN_DIR, host: toHostPath(local) };
 }
 
@@ -271,12 +279,13 @@ function prepare(
   };
 }
 
-function dockerArgs(
+export function dockerArgs(
+  engine: CliRunInput["engine"],
   runId: string,
   containerName: string,
-  dir: RunDir,
+  dir: Pick<RunDir, "host">,
   workingDir: string,
-  prepared: Prepared,
+  prepared: Pick<Prepared, "command" | "args" | "env">,
 ): string[] {
   const args = [
     "run",
@@ -292,12 +301,19 @@ function dockerArgs(
     "vscode",
     "-v",
     `${HOST_WORKSPACE_PATH}:${CONTAINER_WORKSPACE_PATH}`,
-    "-v",
-    `${getClaudeAuthHostPath()}:/home/vscode/.claude`,
+    // Saved logins are hidden; the engine gets only its own, below (claude) or
+    // through the run directory (codex).
+    ...daaxShadowArgs(CONTAINER_WORKSPACE_PATH),
+    ...(engine === "claude-cli"
+      ? [
+          "-v",
+          `${getClaudeAuthHostPath()}:/home/vscode/.claude`,
+          "-e",
+          "CLAUDE_CONFIG_DIR=/home/vscode/.claude",
+        ]
+      : []),
     "-v",
     `${dir.host}:${IN_CONTAINER_RUN_DIR}`,
-    "-e",
-    "CLAUDE_CONFIG_DIR=/home/vscode/.claude",
     "-e",
     "HOME=/home/vscode",
     "-w",
@@ -621,6 +637,13 @@ const cancelledResult = (): CliRunResult => ({
 
 export async function runCliEngine(input: CliRunInput): Promise<CliRunResult> {
   const mode = resolveExecutor(input.executor);
+  if (mode === "host" && runsInContainer()) {
+    throw new Error(
+      input.executor === "host"
+        ? HOST_EXECUTOR_REFUSED
+        : "daax runs in a container but HOST_WORKSPACE_PATH is not set, so no agent container can be started; set it to the workspace path on the Docker host",
+    );
+  }
   if (mode === "container" && !HOST_WORKSPACE_PATH) {
     throw new Error(
       "the container executor needs daax running in container mode (HOST_WORKSPACE_PATH is not set); use executor auto or host",
@@ -640,6 +663,7 @@ export async function runCliEngine(input: CliRunInput): Promise<CliRunResult> {
       mode === "host"
         ? prepared.args
         : dockerArgs(
+            input.engine,
             input.runId,
             containerName,
             dir,

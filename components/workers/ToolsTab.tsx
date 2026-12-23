@@ -96,7 +96,7 @@ export function ToolsTab({
             </SelectTrigger>
             <SelectContent>
               {WORKER_ENGINES.map((e) => (
-                <SelectItem key={e} value={e}>
+                <SelectItem key={e} value={e} disabled={engines?.[e].refused}>
                   {e}
                   {engines && !engines[e].available ? " (unavailable)" : ""}
                 </SelectItem>

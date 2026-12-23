@@ -15,6 +15,12 @@ vi.mock("@/server/config/constants", async (importOriginal) => ({
   HOST_WORKSPACE_PATH: "",
 }));
 
+// These tests cover host mode, also when the suite itself runs in a container.
+vi.mock("@/lib/workers/placement", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/workers/placement")>()),
+  runsInContainer: () => false,
+}));
+
 import {
   RUN_LABEL,
   baseChildEnv,

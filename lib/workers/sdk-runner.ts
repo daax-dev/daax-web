@@ -28,6 +28,7 @@ import {
   type Final,
 } from "./cli-runner";
 import type { ResolvedMcpServer } from "./mcp";
+import { AGENT_SDK_REFUSED, runsInContainer } from "./placement";
 import type { RunEvent } from "@/types/workers";
 
 export interface SdkRunInput {
@@ -64,6 +65,7 @@ const result = (
 });
 
 export async function runSdkEngine(input: SdkRunInput): Promise<CliRunResult> {
+  if (runsInContainer()) throw new Error(AGENT_SDK_REFUSED);
   if (!agentSdkAvailable()) {
     return result({
       ok: false,

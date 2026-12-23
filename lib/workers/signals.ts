@@ -11,7 +11,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { runsInContainer } from "./placement";
 
 const SIGNAL_TIMEOUT_MS = 20_000;
 const MAX_SIGNAL_CHARS = 6_000;
@@ -97,19 +97,6 @@ function runOne(
 
 const NOT_AVAILABLE =
   "(not available: daax runs in a container and does not run git or gh in the workspace. This says nothing about the project's state; report it as unknown.)";
-
-/**
- * Any one sign of a container is enough. This is stricter than isHostMode()
- * (lib/host-shell-access.ts), which needs all of them, because here the safe
- * answer when unsure is "container".
- */
-function runsInContainer(): boolean {
-  return (
-    !!process.env.HOST_WORKSPACE_PATH ||
-    existsSync("/.dockerenv") ||
-    existsSync("/run/.containerenv")
-  );
-}
 
 /** Collect every signal; failures are reported inline, never thrown. */
 export async function collectSignals(

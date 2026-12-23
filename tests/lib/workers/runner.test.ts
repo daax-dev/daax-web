@@ -98,6 +98,26 @@ describe("resolveWorkingDir (real filesystem)", () => {
     expect(() => wd(path())).toThrow(/outside the workspace/);
   });
 
+  it("rejects .daax, anything in it, and links to either", () => {
+    mkdirSync(join(root, ".daax", "users", "u"), { recursive: true });
+    symlinkSync(join(root, ".daax"), join(root, "to-daax"));
+    symlinkSync(join(root, ".daax", "users"), join(root, "proj", "to-users"));
+    for (const p of [
+      ".daax",
+      ".daax/users/u",
+      "proj/../.daax/users",
+      "to-daax",
+      "to-daax/users/u",
+      "proj/to-users",
+      "proj/to-users/u",
+    ])
+      expect(() => wd(p), p).toThrow(/must not be inside \.daax/);
+    // Neighbours are unaffected.
+    mkdirSync(join(root, ".daax-notes"));
+    expect(wd(".daax-notes")).toBe(join(root, ".daax-notes"));
+    expect(wd("proj/sub")).toBe(join(root, "proj", "sub"));
+  });
+
   it("rejects nonexistent paths, files, and a missing root", () => {
     expect(() => wd("nope")).toThrow(WorkingDirError);
     expect(() => wd("nope")).toThrow(/does not exist/);

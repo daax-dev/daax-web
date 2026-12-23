@@ -10,7 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 import { realpathSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { maskSecrets } from "@/lib/redaction/mask";
 import { clip } from "./events";
 import {
@@ -26,6 +26,7 @@ import {
   type McpToolInfo,
   type ResolvedMcpServer,
 } from "./mcp";
+import { placementError } from "./placement";
 import { buildPrompts, buildToolPolicy } from "./plan";
 import { runSdkEngine } from "./sdk-runner";
 import { collectSignals } from "./signals";
@@ -49,9 +50,24 @@ export const FAILURE_PAUSE_THRESHOLD = 3;
 export class WorkingDirError extends Error {}
 
 /**
+ * True when `path` (resolved, inside `root`) is `<root>/.daax` or below it.
+ * Compared by file identity, so a link or another spelling of the name on a
+ * case-insensitive disk is recognised.
+ */
+function isUnderDaaxDir(path: string, root: string): boolean {
+  const daax = statSync(join(root, ".daax"), { throwIfNoEntry: false });
+  if (!daax) return false;
+  for (let p = path; ; p = dirname(p)) {
+    const s = statSync(p);
+    if (s.ino === daax.ino && s.dev === daax.dev) return true;
+    if (p === root || p === dirname(p)) return false;
+  }
+}
+
+/**
  * The worker's working directory: absolute or relative to the workspace root,
  * resolved through symlinks, and required to be an existing directory inside
- * the (also resolved) workspace root.
+ * the (also resolved) workspace root, but not inside its `.daax` directory.
  */
 export function resolveWorkingDir(
   worker: Pick<Worker, "workingDir">,
@@ -76,6 +92,9 @@ export function resolveWorkingDir(
   const rel = relative(realRoot, real);
   if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
     throw new WorkingDirError("workingDir is outside the workspace");
+  }
+  if (isUnderDaaxDir(real, realRoot)) {
+    throw new WorkingDirError("workingDir must not be inside .daax");
   }
   if (!statSync(real).isDirectory()) {
     throw new WorkingDirError(
@@ -218,6 +237,10 @@ export async function executeRun(
 
   let status: RunStatus = "failed";
   try {
+    // Checked for every trigger, before anything is started, so a worker saved
+    // earlier or run on a schedule is refused too.
+    const refused = placementError(worker);
+    if (refused) throw new Error(refused);
     const root = resolveWorkspaceRoot();
     const workingDir = resolveWorkingDir(worker, root);
     const goals = await listGoals(worker.id, "active");

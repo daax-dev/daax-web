@@ -11,6 +11,8 @@ import type {
 
 export interface EngineInfo {
   available: boolean;
+  /** The server rejects this engine in the current deployment mode. */
+  refused?: boolean;
   note: string;
 }
 

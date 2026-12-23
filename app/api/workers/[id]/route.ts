@@ -12,6 +12,7 @@ import {
   readJson,
   serverError,
 } from "@/lib/workers/http";
+import { placementError } from "@/lib/workers/placement";
 import { getWorkerSummary } from "@/lib/workers/service";
 import {
   deleteWorkerIfIdle,
@@ -61,6 +62,12 @@ export async function PATCH(request: Request, { params }: Ctx) {
     const merged = { ...current, ...parsed.value };
     const policyError = checkRunPolicy(merged);
     if (policyError) return jsonError(400, policyError);
+    // The saved choice is checked only when it is changed or the worker is
+    // enabled, so a worker saved earlier can still be edited or disabled.
+    const refused = placementError(
+      parsed.value.enabled === true ? merged : parsed.value,
+    );
+    if (refused) return jsonError(400, refused);
     // Re-enabling clears the auto-pause reason.
     const patch =
       parsed.value.enabled === true

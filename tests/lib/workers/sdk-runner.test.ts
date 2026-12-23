@@ -8,6 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const sdk = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("@anthropic-ai/claude-agent-sdk", () => sdk);
 
+// These tests cover host mode, also when the suite itself runs in a container.
+vi.mock("@/lib/workers/placement", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/workers/placement")>()),
+  runsInContainer: () => false,
+}));
+
 import { runSdkEngine } from "@/lib/workers/sdk-runner";
 
 const RUN = "5f0c1d7e-0000-4000-8000-00000000d00d";

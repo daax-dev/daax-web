@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { isDbConfigured } from "@/lib/db/config";
 import { agentSdkAvailable } from "./sdk-runner";
 import { resolveExecutor } from "./cli-runner";
+import { AGENT_SDK_REFUSED, runsInContainer } from "./placement";
 import type { WorkerEngine } from "@/types/workers";
 
 export function jsonError(status: number, error: string, message?: string) {
@@ -58,7 +59,7 @@ function onPath(bin: string): boolean {
  */
 export function engineAvailability(): Record<
   WorkerEngine,
-  { available: boolean; note: string }
+  { available: boolean; note: string; refused?: boolean }
 > {
   const now = Date.now();
   if (!cliCache || now - cliCache.at > 60_000) {
@@ -82,11 +83,13 @@ export function engineAvailability(): Record<
       available: cliCache.value.codex,
       note: `codex exec (${where}, subscription login)`,
     },
-    "agent-sdk": {
-      available: agentSdkAvailable(),
-      note: agentSdkAvailable()
-        ? "Claude Agent SDK (ANTHROPIC_API_KEY, metered)"
-        : "Claude Agent SDK — set ANTHROPIC_API_KEY to enable",
-    },
+    "agent-sdk": runsInContainer()
+      ? { available: false, refused: true, note: AGENT_SDK_REFUSED }
+      : {
+          available: agentSdkAvailable(),
+          note: agentSdkAvailable()
+            ? "Claude Agent SDK (ANTHROPIC_API_KEY, metered)"
+            : "Claude Agent SDK — set ANTHROPIC_API_KEY to enable",
+        },
   };
 }

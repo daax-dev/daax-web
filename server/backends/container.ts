@@ -28,6 +28,7 @@ import {
   type Principal,
 } from "../../lib/tenancy/ownership";
 import { getUserAuthPaths } from "../docker/auth-paths";
+import { daaxShadowArgs } from "../docker/daax-shadow";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
@@ -302,9 +303,7 @@ export function buildShellCommand(
         "vscode",
         "-v",
         `${mountPath}:${containerPath}`,
-        ...(shadowDaax
-          ? ["--mount", `type=tmpfs,destination=${containerPath}/.daax`]
-          : []),
+        ...(shadowDaax ? daaxShadowArgs(containerPath) : []),
         // SECURITY / issue #195 (Fable M5): credential mounts are read-WRITE by
         // necessity, documented accepted risk. Write-back is REQUIRED and `:ro`
         // would break auth persistence (AC#4):
