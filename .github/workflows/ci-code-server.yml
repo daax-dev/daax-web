@@ -1,0 +1,56 @@
+name: CI (code-server image)
+
+# Build and scan the code-server image on PRs that can change it (#537), with the
+# publish gate's exact settings, so a base or tool version with a fixable
+# CRITICAL fails here and not after merge. Separate from ci.yml because path
+# filters exist only on workflow triggers; other PRs skip this build entirely.
+#
+# Do not make this a required check: GitHub leaves a required check pending on
+# PRs where the path filter skips the workflow.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "deploy/code-server/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  code-server:
+    name: Container image build + scan (code-server)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # No layer cache: APT_REFRESH rebuilds the first layer above the base, and
+      # with it every other layer, so a cache would never be used.
+      - name: Build code-server image
+        uses: docker/build-push-action@v7
+        with:
+          context: deploy/code-server
+          push: false
+          load: true
+          tags: code-server:ci
+          platforms: linux/amd64
+          build-args: |
+            APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Trivy code-server image gate (CRITICAL, fixable)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/amd64
+        with:
+          scan-type: image
+          image-ref: code-server:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          cache-dir: ${{ runner.temp }}/trivy-cache
