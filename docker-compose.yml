@@ -265,6 +265,14 @@ services:
       # _PREVIOUS is accepted too, so the secret can be rotated without an outage.
       - DAAX_PROXY_SECRET=${DAAX_PROXY_SECRET:-}
       - DAAX_PROXY_SECRET_PREVIOUS=${DAAX_PROXY_SECRET_PREVIOUS:-}
+      # Admins (OIDC subjects first), and the admin who keeps the shared agent
+      # login from before per-user stores: DAAX_LEGACY_CREDENTIALS_OWNER, else the
+      # first subject in DAAX_ADMIN_USERS (docs/multi-tenancy.md).
+      - DAAX_ADMIN_USERS=${DAAX_ADMIN_USERS:-}
+      - DAAX_LEGACY_CREDENTIALS_OWNER=${DAAX_LEGACY_CREDENTIALS_OWNER:-}
+      # Hosts the server may fetch MCP servers from although they resolve to a
+      # private or tailnet address (lib/ssrf-guard.ts). Empty = none.
+      - DAAX_MCP_ALLOWED_HOSTS=${DAAX_MCP_ALLOWED_HOSTS:-}
       - DATABASE_URL=postgres://${DAAX_PG_USER:-daax}:${DAAX_PG_PASSWORD:?DAAX_PG_PASSWORD env var required}@postgres:5432/${DAAX_PG_DB:-daax}
       - HOME_MCP_JSON=${HOME_MCP_PATH:+/host-config/.mcp.json}
 

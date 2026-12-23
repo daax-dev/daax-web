@@ -455,6 +455,14 @@ services:
       # Per-host: each host runs its own Pocket ID, so the same person has a
       # different subject on each. Set it in deploy/env/<host>.env.
       - DAAX_ADMIN_USERS=${DAAX_ADMIN_USERS:-}
+      # The admin who keeps the shared agent login from before per-user stores
+      # (docs/multi-tenancy.md). MUST match the terminal service below.
+      - DAAX_LEGACY_CREDENTIALS_OWNER=${DAAX_LEGACY_CREDENTIALS_OWNER:-}
+
+      # Hosts the server may fetch MCP servers from although they resolve to a
+      # private or tailnet address (lib/ssrf-guard.ts). Comma-separated exact
+      # hostnames or IPs, no port. Empty = every private address is refused.
+      - DAAX_MCP_ALLOWED_HOSTS=${DAAX_MCP_ALLOWED_HOSTS:-}
 
       # Agent View (dist-agent daemon). Optional: the proxy at /api/agentview
       # defaults to http://host.docker.internal:7717 in container mode; set this
@@ -573,6 +581,13 @@ services:
       # bare `docker compose up` (deploy/env/*.env + scripts/deploy.sh set it).
       - "DAAX_REQUIRE_AUTH=${DAAX_REQUIRE_AUTH:?set 1 to enforce Pocket ID forward-auth (recommended) or 0 for a deliberately trusted network; see deploy/env/README.md}"
       - "DAAX_WS_TOKEN_SECRET=${DAAX_WS_TOKEN_SECRET:?required for terminal WS auth; generate with openssl rand -hex 32}"
+
+      # Whose agent containers mount the shared agent login from before per-user
+      # stores (server/docker/auth-paths.ts): DAAX_LEGACY_CREDENTIALS_OWNER, else
+      # the first subject in DAAX_ADMIN_USERS. This plane mounts it, so without
+      # these the admin's containers start logged out (#538).
+      - DAAX_ADMIN_USERS=${DAAX_ADMIN_USERS:-}
+      - DAAX_LEGACY_CREDENTIALS_OWNER=${DAAX_LEGACY_CREDENTIALS_OWNER:-}
 
       # Same per-host IdP as the web plane (see daax above); no default.
       - DAAX_AUTH_PROVIDER_URL=${DAAX_AUTH_PROVIDER_URL:-}

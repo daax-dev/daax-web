@@ -76,6 +76,8 @@ operator and **one admin**: `DAAX_LEGACY_CREDENTIALS_OWNER` (a subject UUID) if
 set, otherwise the first subject in `DAAX_ADMIN_USERS`. Every other user starts
 with an empty store and logs in once inside their own container. To retire the
 shared store, unset the variable and remove the directory.
+Set both in `deploy/env/<host>.env`; the compose files pass them to the terminal
+plane, which mounts the store, and to the web plane.
 
 The substrate backend uses no sandbox credentials (provider keys stay in the
 agentgateway LLM gateway), so none of this applies to it. Substrate sessions
