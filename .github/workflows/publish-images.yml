@@ -171,11 +171,15 @@ jobs:
           # key — push-by-digest is an output modifier, and the top-level key
           # would push a tag, which is exactly what this job must not do.
           outputs: type=image,name=ghcr.io/daax-dev/${{ matrix.image.name }},push-by-digest=true,name-canonical=true,push=true
+          # APT_REFRESH is unique to this run attempt, so the apt layers (and
+          # all layers after them) are always rebuilt: a cached one would ship
+          # the packages of an earlier publish and fail the gate below (#537).
           build-args: |
             VERSION=${{ steps.stamp.outputs.version }}
             GIT_SHA=${{ steps.stamp.outputs.git_sha }}
             BUILD_TIME=${{ steps.stamp.outputs.build_time }}
             BUILD_BRANCH=${{ github.ref_type == 'branch' && github.ref_name || '' }}
+            APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           # Cache is scoped per image AND per arch. One shared scope would have
           # the two architectures evicting each other on every run.
           cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.platform.arch }}
@@ -343,6 +347,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
           provenance: mode=max
+          # Always rebuild the apt layers, as for daax-web above (#537).
+          build-args: |
+            APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
 

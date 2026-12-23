@@ -63,9 +63,15 @@ jobs:
     runs-on: ubuntu-latest
     # F3 split (#100): smoke-build BOTH Dockerfile targets on every PR so a
     # broken `terminal` stage (or `runner`) fails CI instead of only surfacing
-    # at deploy time. No push — this only proves the images build. SBOM is
-    # skipped (DAAX_SKIP_SBOM=1) to keep the smoke build hermetic (no syft
-    # download) and fast; the real SBOM is generated in publish-images.yml.
+    # at deploy time. No push. SBOM is skipped (DAAX_SKIP_SBOM=1) to keep the
+    # smoke build hermetic (no syft download) and fast; the real SBOM is
+    # generated in publish-images.yml.
+    #
+    # Each image is then scanned with the publish gate's exact settings (#537).
+    # The lockfile scan below cannot stand in for this: it skips dev
+    # dependencies, and it never sees apt packages or the npm in the base image,
+    # all of which ship. tests/deploy/image-cve-gate.test.ts fails if a build
+    # loses its scan or the settings drift from publish-images.yml.
     steps:
       - uses: actions/checkout@v5
 
@@ -78,11 +84,29 @@ jobs:
           context: .
           target: runner
           push: false
+          load: true
+          tags: daax-web:ci
           platforms: linux/amd64
+          # APT_REFRESH as in publish-images.yml, so the scan sees the packages
+          # a publish would install now, not those of an earlier cached run.
           build-args: |
             DAAX_SKIP_SBOM=1
+            APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Trivy web image gate (CRITICAL, fixable)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/amd64
+        with:
+          scan-type: image
+          image-ref: daax-web:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          cache-dir: ${{ runner.temp }}/trivy-cache
 
       - name: Build terminal image (terminal target)
         uses: docker/build-push-action@v7
@@ -90,11 +114,28 @@ jobs:
           context: .
           target: terminal
           push: false
+          load: true
+          tags: daax-terminal:ci
           platforms: linux/amd64
+          # Same APT_REFRESH as the step above, so its layers are reused.
           build-args: |
             DAAX_SKIP_SBOM=1
-          # Reuses the runner layers from the step above via the shared gha cache.
+            APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
+
+      - name: Trivy terminal image gate (CRITICAL, fixable)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/amd64
+        with:
+          scan-type: image
+          image-ref: daax-terminal:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          cache-dir: ${{ runner.temp }}/trivy-cache
+          skip-setup-trivy: true
 
   vuln-scan:
     name: Dependency vulnerability scan (Trivy fs)
@@ -102,8 +143,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Filesystem scan of dependencies/lockfile, in two passes. Image
-      # scanning runs in publish-images.yml where the image is built.
+      # Filesystem scan of dependencies/lockfile, in two passes. The built
+      # images are scanned in the container-build job above.
       #
       # CRITICAL is a GATE (exit-code 1) but only for findings with a fix
       # available (ignore-unfixed): a fixable critical is a bump we can make
