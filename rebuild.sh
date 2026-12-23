@@ -141,6 +141,9 @@ DOCKER_ARGS=(
   # the bearer-token path works in this exposed (-p 4201) run. Empty if unset.
   -e DAAX_REQUIRE_AUTH="${DAAX_REQUIRE_AUTH:-}"
   -e DAAX_WS_TOKEN_SECRET="${DAAX_WS_TOKEN_SECRET:-}"
+  # Service token for provenance admin writes (#540). By name, so the value stays
+  # out of the process list; unset passes nothing.
+  -e PROVENANCE_API_TOKEN
 )
 
 # Only mount HOME_MCP if it exists as a file (not a directory)

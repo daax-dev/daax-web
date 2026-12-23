@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   chmodSync,
   copyFileSync,
   mkdirSync,
@@ -194,6 +195,17 @@ describe("daax-host.sh carries this host's IdP", () => {
 
     expect(env.has("DAAX_AUTH_PROVIDER_URL")).toBe(false);
     expect(env.has("DAAX_AUTH_LOGOUT_URL")).toBe(false);
+  });
+
+  it("passes the provenance token from the secrets file, never an inherited one (#540)", () => {
+    envFile("");
+    const inherited = { PROVENANCE_API_TOKEN: "inherited" };
+
+    expect(buildAndRun(inherited).has("PROVENANCE_API_TOKEN")).toBe(false);
+
+    appendFileSync(join(home, ".secrets"), "PROVENANCE_API_TOKEN=tok\n");
+    expect(script("run", inherited).status).toBe(0);
+    expect(appEnv().get("PROVENANCE_API_TOKEN")).toBe("tok");
   });
 
   it("refuses a value it cannot record literally", () => {

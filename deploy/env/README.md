@@ -22,6 +22,13 @@ scripts/deploy.sh kinsale
 
 Because env files carry no secrets, they are safe to commit.
 
+`PROVENANCE_API_TOKEN` is the service token daax sends on provenance admin writes
+(#540). Generate one per host with `openssl rand -hex 32`; Compose gives the same
+value to the `daax` and `provenance` services. A provenance image that does not
+check tokens ignores it, so deploy daax with the token **before** moving
+`PROVENANCE_IMAGE` to a release that does. Host-mode daax reads it from
+`~/.secrets` too, where it is optional.
+
 ## Keys
 
 | Key                                    | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |

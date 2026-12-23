@@ -465,6 +465,9 @@ services:
       - WATCHTOWER_API_URL=http://watchtower:4220
       - HAWKEYE_API_URL=http://hawkeye:4230
       - PROVENANCE_API_URL=http://provenance:8080
+      # Sent on provenance admin writes (#540); the provenance service gets the
+      # same value. An image that does not check tokens ignores it.
+      - "PROVENANCE_API_TOKEN=${PROVENANCE_API_TOKEN:?required for provenance writes; generate with openssl rand -hex 32}"
 
     # Socket access for this plane is group-based: see the hardening block and
     # group_add above (daax-web#501).
@@ -755,6 +758,10 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:4250:8080"
+    environment:
+      # Must equal the daax service's value above. An image that checks tokens
+      # does not start without one.
+      - "PROVENANCE_API_TOKEN=${PROVENANCE_API_TOKEN:?required for provenance writes; generate with openssl rand -hex 32}"
     volumes:
       # Where the binary ACTUALLY writes its database. The image's entrypoint
       # tests /data/provenance.db, but `provenance init` uses the default config

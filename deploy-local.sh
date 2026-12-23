@@ -143,7 +143,7 @@ self_elevate() {
   # these, a user-set override would be silently dropped on the sudo re-exec
   # and the elevated `docker compose` would fall back to defaults. Note: this
   # carries user-set values (incl. the CLAWD_GATEWAY_TOKEN, GITHUB_DAAX,
-  # DAAX_PROXY_SECRET, and DAAX_WS_TOKEN_SECRET secrets) across the sudo
+  # DAAX_PROXY_SECRET, DAAX_WS_TOKEN_SECRET, and PROVENANCE_API_TOKEN secrets) across the sudo
   # boundary, where they are visible in the elevated process's environment.
   # DAAX_PROXY_SECRET[_PREVIOUS] MUST be preserved so install-traefik-config
   # renders the real X-Daax-Proxy-Secret rather than an empty one (F1a, #94);
@@ -152,7 +152,7 @@ self_elevate() {
   # (F1b, #95). DOCKER_GID is deliberately NOT preserved: compose() recomputes
   # it from the host's docker group, so a passed-in value would be overwritten.
   if [[ $EUID -ne 0 ]]; then
-    exec sudo --preserve-env=DAAX_HOSTNAME,DAAX_WORKSPACE,CLAUDE_CONFIG_PATH,HOME_MCP_JSON_PATH,DAAX_ENV_FILE,DAAX_NETWORK,TRAEFIK_DYNAMIC_DIR,DOCKER_SOCKET,SNAP_DOCKERD_UNIT,CLAUDE_CONTAINER_IMAGE,CODE_SERVER_URL,TERMINAL_WS_URL,GITHUB_DAAX,CLAWD_GATEWAY_URL,CLAWD_GATEWAY_TOKEN,DAAX_PROXY_SECRET,DAAX_PROXY_SECRET_PREVIOUS,DAAX_WS_TOKEN_SECRET,DAAX_REQUIRE_AUTH \
+    exec sudo --preserve-env=DAAX_HOSTNAME,DAAX_WORKSPACE,CLAUDE_CONFIG_PATH,HOME_MCP_JSON_PATH,DAAX_ENV_FILE,DAAX_NETWORK,TRAEFIK_DYNAMIC_DIR,DOCKER_SOCKET,SNAP_DOCKERD_UNIT,CLAUDE_CONTAINER_IMAGE,CODE_SERVER_URL,TERMINAL_WS_URL,GITHUB_DAAX,CLAWD_GATEWAY_URL,CLAWD_GATEWAY_TOKEN,DAAX_PROXY_SECRET,DAAX_PROXY_SECRET_PREVIOUS,DAAX_WS_TOKEN_SECRET,DAAX_REQUIRE_AUTH,PROVENANCE_API_TOKEN \
       -- "$SCRIPT_PATH" "$@"
   fi
 }

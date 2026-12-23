@@ -15,6 +15,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireRole } from "@/lib/auth";
+import { provenanceAuth, tokenRejected } from "@/lib/provenance-service-token";
 
 const PROVENANCE_API_URL =
   process.env.PROVENANCE_API_URL || "http://host.docker.internal:8080";
@@ -29,6 +30,9 @@ async function proxyRequest(
   method: string,
 ) {
   try {
+    const auth = provenanceAuth(method);
+    if (!auth.ok) return auth.response;
+
     const { path } = await context.params;
     const pathStr = path.join("/");
 
@@ -43,6 +47,7 @@ async function proxyRequest(
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...auth.headers,
       },
     };
 
@@ -55,6 +60,7 @@ async function proxyRequest(
     }
 
     const response = await fetch(url.toString(), fetchOptions);
+    if (response.status === 401) return tokenRejected();
 
     // Handle response
     const contentType = response.headers.get("content-type");

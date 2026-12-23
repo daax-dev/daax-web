@@ -227,6 +227,9 @@ services:
       # secret still verifies during rotation, so DAAX_WS_TOKEN_SECRET can rotate
       # without dropping in-flight terminal sessions. Optional — unset = current-only.
       - DAAX_WS_TOKEN_SECRET_PREVIOUS=${DAAX_WS_TOKEN_SECRET_PREVIOUS:-}
+      # Service token for provenance admin writes (#540). Optional: only a
+      # provenance that checks tokens needs it, with the same value.
+      - PROVENANCE_API_TOKEN=${PROVENANCE_API_TOKEN:-}
       # LOCAL_OPERATOR bypass posture (F-C2, #184). The HTTP plane can't see the
       # TCP peer (plain `next start`, no custom server), so the uncredentialed
       # "trusted local operator" bypass is gated on deployment posture instead.

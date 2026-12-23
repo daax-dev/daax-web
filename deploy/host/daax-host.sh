@@ -57,9 +57,10 @@
 # environment through lib/ws-ticket.ts, and both are children of `run`.
 #
 # The other secrets come from ~/.secrets (DAAX_SECRETS_FILE overrides), the file
-# scripts/deploy.sh expects the operator to `source`. It is PARSED for two
-# keys (DAAX_PROXY_SECRET, DAAX_PG_PASSWORD), never sourced: sourcing would export every secret in it into this
-# process and from here into every pty. Values go into the environment, never
+# scripts/deploy.sh expects the operator to `source`. It is PARSED for three
+# keys (DAAX_PROXY_SECRET, DAAX_PG_PASSWORD and the optional
+# PROVENANCE_API_TOKEN), never sourced: sourcing would export every secret in
+# it into this process and from here into every pty. Values go into the environment, never
 # argv — argv is readable by every local user and dist-agent records command
 # lines.
 #
@@ -263,13 +264,15 @@ cmd_run() {
   [ -f "$HOME/.dist-agent/proxy.secret" ] ||
     echo "daax-host: no $HOME/.dist-agent/proxy.secret — Interrupt will answer 503 until agentd has one" >&2
 
-  local proxy_secret ws_secret pg_pass pg_user pg_port admins idp logout
+  local proxy_secret ws_secret pg_pass pg_user pg_port admins idp logout provenance_token
   proxy_secret="$(secret_value DAAX_PROXY_SECRET)"
   ensure_ws_secret >&2
   ws_secret="$(read_ws_secret)"
   pg_pass="$(secret_value DAAX_PG_PASSWORD)"
   [ -n "$proxy_secret" ] || die "DAAX_PROXY_SECRET is empty in $SECRETS_FILE; without it no forwarded identity is believed"
   [ -n "$pg_pass" ] || die "DAAX_PG_PASSWORD is empty in $SECRETS_FILE; daax-postgres requires it"
+  # Optional: only the provenance admin page's writes need it (#540).
+  provenance_token="$(secret_value PROVENANCE_API_TOKEN)"
   pg_user="$(file_value "$CONF_FILE" DAAX_PG_USER)"; pg_user="${pg_user:-daax}"
   admins="$(file_value "$CONF_FILE" DAAX_ADMIN_USERS)"
   # Absent from a conf written before these were recorded: read as unset.
@@ -294,7 +297,7 @@ cmd_run() {
   # the containers' secrets…), and only what follows is exported.
   local v
   while read -r v; do unset "$v"; done < <(compgen -e | grep -E '^(DAAX_|AGENTVIEW_)' || true)
-  unset HOST HOST_WORKSPACE_PATH
+  unset HOST HOST_WORKSPACE_PATH PROVENANCE_API_TOKEN
   export DATABASE_URL="postgres://${pg_user}:${pg_pass_url}@127.0.0.1:${pg_port}/daax_host"
   bun run db:migrate >/dev/null
 
@@ -304,6 +307,7 @@ cmd_run() {
   export DAAX_ADMIN_USERS="$admins"
   [ -z "$idp" ] || export DAAX_AUTH_PROVIDER_URL="$idp"
   [ -z "$logout" ] || export DAAX_AUTH_LOGOUT_URL="$logout"
+  [ -z "$provenance_token" ] || export PROVENANCE_API_TOKEN="$provenance_token"
   export DAAX_EXTRA_ALLOWED_ORIGINS="$PUBLIC_ORIGIN"
   export AGENTVIEW_DAEMON_URL=http://127.0.0.1:7717
   export AGENTVIEW_DAEMON_PROXY_SECRET_FILE="$HOME/.dist-agent/proxy.secret"

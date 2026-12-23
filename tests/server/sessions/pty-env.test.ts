@@ -68,6 +68,7 @@ describe("buildPtyEnv (#184 review)", () => {
       daax_lowercase_secret: "lower",
       DATABASE_URL: "postgres://daax:pw@postgres:5432/daax",
       POSTGRES_PASSWORD: "pw",
+      PROVENANCE_API_TOKEN: "service-token",
       PGPASSWORD: "pw",
       CLAWD_GATEWAY_TOKEN: "clawd-token",
       CLAWD_GATEWAY_URL: "http://clawd",
