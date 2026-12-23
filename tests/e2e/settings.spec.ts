@@ -94,15 +94,18 @@ test.describe("Server-held settings", () => {
     await expect(page.locator("#claudeSkipPermissions")).toBeDisabled();
     await expect(page.locator("#basePath")).toBeEnabled();
 
+    // Keyboard, because the fixed presentation toggle can cover the button.
     await page.locator("#basePath").fill("~/refused");
-    await page.getByRole("button", { name: "Save Settings" }).click();
+    await page.getByRole("button", { name: "Save Settings" }).press("Enter");
     await expect(page.getByText(/store is down/)).toBeVisible();
     expect(puts.pop()).toEqual({ basePath: "~/refused" });
     expect((await cached(page)).basePath).toBe("~/held");
 
     status = 200;
     const reloaded = page.waitForEvent("load");
-    await page.getByRole("button", { name: "Reset to Defaults" }).click();
+    await page
+      .getByRole("button", { name: "Reset to Defaults" })
+      .press("Enter");
     await reloaded;
     expect(puts.pop()).toEqual({});
   });
