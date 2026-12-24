@@ -42,7 +42,7 @@ export function isDockerUnavailableError(error: unknown): boolean {
       ? Buffer.from(x).toString("utf8")
       : String(x ?? "");
   const text = `${asText(err?.message)} ${asText(err?.stderr)}`;
-  return /cannot connect to the docker daemon|is the docker daemon running|docker daemon is not running|error during connect|permission denied while trying to connect/i.test(
+  return /cannot connect to the docker daemon|failed to connect to the docker api|is the docker daemon running|docker daemon is not running|error during connect|permission denied while trying to connect/i.test(
     text,
   );
 }

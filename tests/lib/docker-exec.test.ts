@@ -50,6 +50,27 @@ describe("isDockerUnavailableError", () => {
     expect(isDockerUnavailableError(err)).toBe(true);
   });
 
+  // Docker 29 words the same failure differently (#552). The full message of
+  // client 29.10.2 without a socket.
+  const DOCKER_29 =
+    "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory";
+
+  it.each([
+    ["message", new Error(`Command failed: docker ps\n${DOCKER_29}`)],
+    ["stderr string", { code: 1, stderr: DOCKER_29 }],
+    ["stderr Buffer", { code: 1, stderr: Buffer.from(DOCKER_29) }],
+  ])("classifies the Docker 29 wording as unavailable (%s)", (_, err) => {
+    expect(isDockerUnavailableError(err)).toBe(true);
+  });
+
+  it("does NOT classify a missing image as unavailable", () => {
+    const err = Object.assign(new Error("Command failed: docker inspect x"), {
+      code: 1,
+      stderr: "Error response from daemon: No such image: x:latest",
+    });
+    expect(isDockerUnavailableError(err)).toBe(false);
+  });
+
   it("classifies a socket permission error as unavailable", () => {
     expect(
       isDockerUnavailableError(

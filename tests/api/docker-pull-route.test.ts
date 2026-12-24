@@ -87,12 +87,13 @@ describe("/api/docker/pull", () => {
   });
 
   describe("split-deploy degradation (#100)", () => {
-    it("returns the /api/containers-shaped 503 when the docker daemon is unreachable", async () => {
+    it.each([
+      "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
+      // Docker 29 (#552)
+      "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory",
+    ])("returns the /api/containers-shaped 503 for %j", async (stderr) => {
       mockDefaultDockerExec.mockRejectedValue(
-        Object.assign(new Error("Command failed: docker version"), {
-          stderr:
-            "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
-        }),
+        Object.assign(new Error("Command failed: docker version"), { stderr }),
       );
 
       const request = new NextRequest("http://localhost/api/docker/pull", {
