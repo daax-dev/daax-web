@@ -8,6 +8,7 @@
  * execs — writes out the environment it was handed.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
@@ -206,6 +207,32 @@ describe("daax-host.sh carries this host's IdP", () => {
     appendFileSync(join(home, ".secrets"), "PROVENANCE_API_TOKEN=tok\n");
     expect(script("run", inherited).status).toBe(0);
     expect(appEnv().get("PROVENANCE_API_TOKEN")).toBe("tok");
+  });
+
+  it("reaches provenance on the port the deploy compose file publishes (#543)", () => {
+    const compose = readFileSync(
+      resolve(__dirname, "../../deploy/docker-compose.yml"),
+      "utf8",
+    );
+    const { services } = parse(compose) as {
+      services: { provenance: { ports: string[] } };
+    };
+    const [ip, port] = services.provenance.ports[0].split(":");
+    envFile("");
+
+    const env = buildAndRun({
+      PROVENANCE_API_URL: "http://inherited.example",
+    });
+
+    expect(env.get("PROVENANCE_API_URL")).toBe(`http://${ip}:${port}`);
+  });
+
+  it("uses the provenance address from the env file when there is one (#543)", () => {
+    envFile("PROVENANCE_API_URL=http://127.0.0.1:4999\n");
+
+    expect(buildAndRun().get("PROVENANCE_API_URL")).toBe(
+      "http://127.0.0.1:4999",
+    );
   });
 
   it("refuses a value it cannot record literally", () => {
