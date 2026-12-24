@@ -436,7 +436,6 @@ export interface DaaxSettings {
   // OpenCode settings - model format is "provider:model" (e.g., "copilot:gpt-4o")
   opencodeModel: string;
   // Docker settings
-  dockerNetwork: string;
   containerImage: string;
   // Deployment mode: "host" for local dev, "container" for Docker/Tailscale deployment
   deploymentMode: DeploymentMode;
@@ -716,7 +715,6 @@ const DEFAULT_SETTINGS: DaaxSettings = {
   claudeSkipPermissions: true,
   // OpenCode defaults - format is "provider:model"
   opencodeModel: "copilot:gpt-4o",
-  dockerNetwork: "daax-net",
   // Digest-pinned (issue #195) — the legacy top-level default agent image, still
   // used as the spawn image on /shell (app/shell/page.tsx) and as the second
   // fallback in TerminalManager.getContainerImage(). See DEFAULT_AGENT_IMAGE.

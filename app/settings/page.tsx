@@ -1071,34 +1071,10 @@ function SettingsInner() {
                   Docker Configuration
                 </CardTitle>
                 <CardDescription>
-                  Configure Docker network and container settings for spawned
-                  containers
+                  Configure container settings for spawned containers
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="dockerNetwork">Docker Network</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      id="dockerNetwork"
-                      value={settings.dockerNetwork}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          dockerNetwork: e.target.value,
-                        })
-                      }
-                      placeholder="daax-net"
-                    />
-                    <Button variant="outline" size="icon" title="Network">
-                      <Network className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Docker network for container communication. All spawned
-                    containers join this network.
-                  </p>
-                </div>
                 <div className="space-y-2">
                   <Label htmlFor="containerImage">
                     Default Container Image

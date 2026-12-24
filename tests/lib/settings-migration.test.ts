@@ -306,3 +306,22 @@ describe("settings migration: legacy :latest agent-image defaults (#195)", () =>
     expect(localStorage.setItem).not.toHaveBeenCalled();
   });
 });
+
+describe("settings saved by an older version", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("still load with the removed Docker network in them, every other value kept (#555)", async () => {
+    const { getSettings } = await loadSettings();
+    const chosen = {
+      ...getSettings(),
+      basePath: "~/prj/mine",
+      codeServerPort: 18099,
+    };
+    mockStored({ ...chosen, dockerNetwork: "my-net" });
+
+    expect(getSettings()).toMatchObject(chosen);
+    expect(localStorage.removeItem).not.toHaveBeenCalled();
+  });
+});
