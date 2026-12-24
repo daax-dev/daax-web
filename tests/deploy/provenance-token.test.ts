@@ -86,9 +86,5 @@ describe("PROVENANCE_API_TOKEN in the other launchers (#540)", () => {
       expect(text).not.toContain(`${NAME}=`);
     },
   );
-
-  it("deploy-local.sh keeps it across sudo", () => {
-    const kept = /--preserve-env=(\S+)/.exec(read("deploy-local.sh"))?.[1];
-    expect(kept?.split(",")).toContain(NAME);
-  });
+  // deploy-local.sh: see deploy-local-sudo.test.ts.
 });

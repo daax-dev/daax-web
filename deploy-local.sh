@@ -132,30 +132,35 @@ reach_native_docker() {
     || die "'docker compose' v2 plugin not installed (try: sudo apt install docker-compose-plugin)"
 }
 
+# Names of every variable the compose file reads (not $${…}, which belongs to a
+# container's shell), one per line.
+compose_variables() {
+  [[ -f "$COMPOSE_FILE" ]] || die "compose file missing: $COMPOSE_FILE"
+  sed '/^[[:space:]]*#/d' "$COMPOSE_FILE" \
+    | grep -oE '(^|[^$])\$\{[A-Za-z_][A-Za-z0-9_]*' | sed 's/.*{//' | sort -u
+}
+
 self_elevate() {
   # Re-exec under sudo preserving the env vars we depend on. The first arg
   # is the subcommand name, remaining args are passed through. Uses the
   # absolute script path so cwd changes don't break the re-exec.
   #
-  # The allowlist covers (a) the script's own knobs and (b) every
-  # user-facing override the compose file consumes (CLAUDE_CONTAINER_IMAGE,
-  # CODE_SERVER_URL, TERMINAL_WS_URL, GITHUB_DAAX, CLAWD_GATEWAY_*) — without
-  # these, a user-set override would be silently dropped on the sudo re-exec
-  # and the elevated `docker compose` would fall back to defaults. Note: this
-  # carries user-set values (incl. the CLAWD_GATEWAY_TOKEN, GITHUB_DAAX,
-  # DAAX_PG_PASSWORD, DAAX_PROXY_SECRET, DAAX_WS_TOKEN_SECRET, and
-  # PROVENANCE_API_TOKEN secrets) across the sudo
-  # boundary, where they are visible in the elevated process's environment.
-  # DAAX_PROXY_SECRET[_PREVIOUS] MUST be preserved so install-traefik-config
-  # renders the real X-Daax-Proxy-Secret rather than an empty one (F1a, #94);
-  # DAAX_WS_TOKEN_SECRET + DAAX_REQUIRE_AUTH MUST be preserved so the compose
-  # stack receives the same WS-ticket secret on both the app and terminal server
-  # (F1b, #95). Every variable the compose file requires MUST be listed, or the
-  # elevated `docker compose` stops at interpolation (#543). DOCKER_GID is
-  # deliberately NOT preserved: compose() recomputes it from the host's docker
-  # group, so a passed-in value would be overwritten.
+  # The allowlist covers (a) the script's own knobs, named here, and (b) every
+  # variable the compose file reads, taken from that file so that none is
+  # forgotten: sudo drops the others silently, and the elevated
+  # `docker compose` would then fail or deploy defaults (#543). A variable that
+  # is not set stays unset. This carries the user's secrets across the sudo
+  # boundary, where they are visible in the elevated process's environment;
+  # sudo's arguments hold only names, because any local user can read those.
+  #
+  # DAAX_PROXY_SECRET[_PREVIOUS] are read by the compose file too, and MUST be
+  # preserved so install-traefik-config renders the real X-Daax-Proxy-Secret
+  # rather than an empty one (F1a, #94). DOCKER_GID and HOSTNAME are
+  # deliberately NOT preserved: compose() computes both.
   if [[ $EUID -ne 0 ]]; then
-    exec sudo --preserve-env=DAAX_HOSTNAME,DAAX_WORKSPACE,CLAUDE_CONFIG_PATH,HOME_MCP_JSON_PATH,DAAX_ENV_FILE,DAAX_NETWORK,TRAEFIK_DYNAMIC_DIR,DOCKER_SOCKET,SNAP_DOCKERD_UNIT,CLAUDE_CONTAINER_IMAGE,CODE_SERVER_URL,TERMINAL_WS_URL,GITHUB_DAAX,CLAWD_GATEWAY_URL,CLAWD_GATEWAY_TOKEN,DAAX_PG_PASSWORD,DAAX_PROXY_SECRET,DAAX_PROXY_SECRET_PREVIOUS,DAAX_WS_TOKEN_SECRET,DAAX_REQUIRE_AUTH,PROVENANCE_API_TOKEN \
+    local names
+    names="$(compose_variables | grep -vxE 'DOCKER_GID|HOSTNAME' | paste -sd, -)"
+    exec sudo --preserve-env="DAAX_HOSTNAME,TRAEFIK_DYNAMIC_DIR,DOCKER_SOCKET,SNAP_DOCKERD_UNIT,$names" \
       -- "$SCRIPT_PATH" "$@"
   fi
 }
