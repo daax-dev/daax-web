@@ -39,6 +39,7 @@ import {
   assertDaaxDirNotLink,
   daaxShadowArgs,
 } from "@/server/docker/daax-shadow";
+import { withAgentImageOverride } from "@/server/docker/agent-image-override";
 import {
   CodexAccumulator,
   LineTail,
@@ -319,7 +320,11 @@ export function dockerArgs(
   ];
   // Values stay in the docker client's env; only names appear in argv.
   for (const name of Object.keys(prepared.env)) args.push("-e", name);
-  args.push(DEFAULT_CONTAINER_IMAGE, prepared.command, ...prepared.args);
+  args.push(
+    withAgentImageOverride(DEFAULT_CONTAINER_IMAGE),
+    prepared.command,
+    ...prepared.args,
+  );
   return args;
 }
 

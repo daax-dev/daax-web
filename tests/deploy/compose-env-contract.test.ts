@@ -216,10 +216,6 @@ const NOT_PASSED: Record<Plane, Record<string, string>> = {
     EXTRA_ORIGINS,
     WORKTREE_OWNERS,
     [
-      "Read by the terminal plane only; the web plane just loads the module",
-      ["DAAX_AGENT_IMAGE_OVERRIDE"],
-    ],
-    [
       "The workspace is mounted at /workspace, the fallback when this is unset",
       ["DAAX_WORKSPACE", "DAAX_BASE_PATH", "DAAX_DEFAULT_BASE_PATH"],
     ],
@@ -360,6 +356,18 @@ describe("#538: the MCP allow-list reaches every service using the guard", () =>
     expect(rendered(deploy, "daax", {}).DAAX_MCP_ALLOWED_HOSTS).toBe("");
     expect(rendered(local, "daax", {}).DAAX_MCP_ALLOWED_HOSTS).toBe("");
   });
+});
+
+describe("#538: both planes start agent containers from the same image", () => {
+  it.each(["CLAUDE_CONTAINER_IMAGE", "DAAX_AGENT_IMAGE_OVERRIDE"])(
+    "deploy: %s",
+    (name) => {
+      const settings = { [name]: "example/agents:pinned" };
+      for (const svc of servicesLoading("server/config/constants.ts")) {
+        expect(rendered(deploy, svc, settings), svc).toMatchObject(settings);
+      }
+    },
+  );
 });
 
 describe("#538: every DAAX_* variable a service reads is passed or explained", () => {

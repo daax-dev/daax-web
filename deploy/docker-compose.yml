@@ -406,12 +406,16 @@ services:
       # digest-pinned image the code-server service below runs.
       - CODE_SERVER_IMAGE=${CODE_SERVER_IMAGE:-daax-code-server:latest}
 
-      # Docker network name — read by the web tier (lib/settings.ts). The spawn
-      # machinery that actually attaches containers to it runs in the `terminal`
-      # service (which also sets DOCKER_NETWORK). CLAUDE_CONTAINER_IMAGE and
-      # DEFAULT_MOUNT_PATH are spawn-only and now live solely on `terminal`
-      # (where #195's digest-pin fallback is applied).
+      # Docker network name — read by the web tier (lib/settings.ts), which also
+      # starts the digital workers' containers (lib/workers). Interactive ones
+      # are started by the `terminal` service, which sets DOCKER_NETWORK too.
+      # DEFAULT_MOUNT_PATH is needed only there.
       - DOCKER_NETWORK=${DAAX_NETWORK:-daax-net}
+
+      # The agent image for digital workers. Both MUST match the terminal
+      # service below, where they are explained. Empty = the pinned default.
+      - CLAUDE_CONTAINER_IMAGE=${CLAUDE_CONTAINER_IMAGE:-}
+      - DAAX_AGENT_IMAGE_OVERRIDE=${DAAX_AGENT_IMAGE_OVERRIDE:-}
 
       # Host workspace path — read by many web routes (workspace/editor, code
       # server, devcontainers, backlog) to translate container↔host paths.

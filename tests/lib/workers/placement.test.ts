@@ -242,4 +242,14 @@ describe("worker container mounts", () => {
         ["/srv/prj:/workspace"],
       );
   });
+
+  it("runs the operator's image override, as interactive containers do", () => {
+    vi.stubEnv("DAAX_AGENT_IMAGE_OVERRIDE", "example/agents:pinned");
+    try {
+      expect(args("claude-cli")).toContain("example/agents:pinned");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(args("claude-cli")).not.toContain("example/agents:pinned");
+  });
 });
