@@ -139,7 +139,9 @@ jobs:
     # Only on a labeled PR. Guard event_name so a workflow_dispatch run (no
     # pull_request payload) cleanly skips instead of erroring on the expression.
     if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'e2e')
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest, which is 26.04: Playwright installs browsers there only
+    # from 1.61.0. Go back once bun.lock has that version or newer (#550).
+    runs-on: ubuntu-24.04
     services:
       postgres:
         # Match the deployed digest so a mutable tag cannot silently change what
