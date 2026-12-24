@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 
 /**
  * Agent View in Settings: the tab can be reordered.
@@ -12,9 +12,9 @@ import { test, expect } from "@playwright/test";
  * Needs no daemon: this is the settings page and the titlebar only.
  */
 test.describe("Agent View can be reordered in settings", () => {
-  // Tall enough that the expanded sub-feature list is on screen: a native
-  // drag onto a row below the fold does not reach it.
-  test.use({ viewport: { width: 1440, height: 1000 } });
+  // Tall enough that the expanded sub-feature list is on screen, so the drag
+  // needs no scrolling.
+  test.use({ viewport: { width: 1440, height: 1400 } });
 
   test("dragging Agent View above Coding Agents moves it to the front of the AI Coding nav", async ({
     page,
@@ -52,7 +52,18 @@ test.describe("Agent View can be reordered in settings", () => {
       await indexOf("Coding Agents"),
     );
 
-    await agentView.dragTo(codingAgents);
+    // Not dragTo(): it can scroll the page between press and move, and the
+    // browser then drags whichever row has come under the pointer.
+    await expect(agentView).toBeInViewport({ ratio: 1 });
+    await expect(codingAgents).toBeInViewport({ ratio: 1 });
+    const centre = async (row: Locator) => {
+      const box = (await row.boundingBox())!;
+      return [box.x + box.width / 2, box.y + box.height / 2] as const;
+    };
+    await page.mouse.move(...(await centre(agentView)));
+    await page.mouse.down();
+    await page.mouse.move(...(await centre(codingAgents)), { steps: 5 });
+    await page.mouse.up();
 
     // The list itself reorders at once; the drop is what used to be ignored.
     await expect
