@@ -5,8 +5,8 @@
  * Uses provenance server when available, falls back to local data.
  */
 
-import { provenanceClient } from "@/lib/provenance-client";
-import { getAllBases, getAllFeatures, getAllBuilds } from "@/lib/catalog";
+import { getAllFeatures, getAllBuilds } from "@/lib/catalog";
+import { loadBases } from "@/lib/catalog-bases";
 import {
   DashboardStatsResponse,
   CatalogStats,
@@ -15,6 +15,7 @@ import {
   CompositionStats,
   BuildStatsInfo,
   BaseImage,
+  CatalogSource,
   Feature,
   BuildSpec,
   BuildStatus,
@@ -25,18 +26,7 @@ export class DashboardStatsService {
    * Get aggregated dashboard statistics
    */
   async getDashboardStats(): Promise<DashboardStatsResponse> {
-    // Try to fetch bases from provenance, fall back to local
-    let bases: BaseImage[];
-    try {
-      const isAvailable = await provenanceClient.isAvailable();
-      if (isAvailable) {
-        bases = await provenanceClient.getBasesForUI();
-      } else {
-        bases = await getAllBases();
-      }
-    } catch {
-      bases = await getAllBases();
-    }
+    const { bases, source } = await loadBases();
 
     // Features and builds come from the local catalog (Postgres-backed), not
     // the provenance server.
@@ -44,7 +34,7 @@ export class DashboardStatsService {
     const builds = await getAllBuilds();
 
     return {
-      catalog: this.computeCatalogStats(bases, features),
+      catalog: this.computeCatalogStats(bases, source, features),
       compositions: this.computeCompositionStats(builds),
       builds: this.computeBuildStats(builds),
       security: this.computeSecurityStats(bases),
@@ -54,11 +44,13 @@ export class DashboardStatsService {
 
   private computeCatalogStats(
     bases: BaseImage[],
+    source: CatalogSource,
     features: Feature[],
   ): CatalogStats {
     return {
       base_images: {
         total: bases.length,
+        source,
         by_lifecycle: this.countByField(
           bases,
           "lifecycle" as keyof BaseImage,

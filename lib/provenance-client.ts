@@ -147,6 +147,43 @@ export interface SBOMStats {
 // Client Implementation
 // ============================================================================
 
+const LIST_TIMEOUT_MS = 5000;
+
+/** A failed request. The message is safe to log: no address, no answer text. */
+export class ProvenanceError extends Error {}
+
+/** The type of each field that getBasesForUI reads; `?` may be left out. */
+type Shape = Record<string, "string" | "number" | "string?">;
+
+const IMAGE_SHAPE: Shape = {
+  name: "string",
+  description: "string?",
+  created_at: "string",
+  last_updated: "string?",
+};
+
+const TAG_SHAPE: Shape = {
+  name: "string",
+  digest: "string",
+  size_bytes: "number",
+  critical_count: "number",
+  high_count: "number",
+  medium_count: "number",
+  low_count: "number",
+  created_at: "string",
+  last_pushed: "string?",
+};
+
+const hasShape = (item: unknown, shape: Shape): boolean =>
+  typeof item === "object" &&
+  item !== null &&
+  Object.entries(shape).every(([field, type]) => {
+    const value = (item as Record<string, unknown>)[field];
+    return type === "string?"
+      ? value === undefined || typeof value === "string"
+      : typeof value === type;
+  });
+
 class ProvenanceClient {
   private baseUrl: string;
 
@@ -159,32 +196,54 @@ class ProvenanceClient {
    */
   async isAvailable(): Promise<boolean> {
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2000);
-
       const response = await fetch(`${this.baseUrl}/health`, {
         method: "GET",
-        signal: controller.signal,
+        signal: AbortSignal.timeout(2000),
       });
-
-      clearTimeout(timeoutId);
-      console.log("[Provenance] Health check response:", response.status);
       return response.ok;
-    } catch (error) {
-      console.log("[Provenance] Health check failed:", error);
+    } catch {
       return false;
     }
+  }
+
+  /**
+   * GET a list. Throws ProvenanceError unless every item has the `shape`.
+   */
+  private async getList<T>(
+    what: string,
+    path: string,
+    shape: Shape,
+  ): Promise<ListResponse<T>> {
+    let body: unknown;
+    try {
+      const response = await fetch(`${this.baseUrl}${path}`, {
+        signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+      });
+      if (!response.ok)
+        throw new ProvenanceError(`${what} answered ${response.status}`);
+      body = await response.json();
+    } catch (error) {
+      if (error instanceof ProvenanceError) throw error;
+      const name = error instanceof Error ? error.name : "";
+      throw new ProvenanceError(
+        name === "TimeoutError"
+          ? `${what} timed out`
+          : name === "SyntaxError"
+            ? `${what} is not valid JSON`
+            : `${what} could not be fetched`,
+      );
+    }
+    const items = (body as { items?: unknown } | null)?.items;
+    if (!Array.isArray(items) || !items.every((i) => hasShape(i, shape)))
+      throw new ProvenanceError(`${what} is not valid`);
+    return body as ListResponse<T>;
   }
 
   /**
    * List all DHI images
    */
   async listImages(): Promise<ListResponse<ImageResponse>> {
-    const response = await fetch(`${this.baseUrl}/api/v1/dhi/images`);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch images: ${response.statusText}`);
-    }
-    return response.json();
+    return this.getList("the image list", "/api/v1/dhi/images", IMAGE_SHAPE);
   }
 
   /**
@@ -204,14 +263,11 @@ class ProvenanceClient {
    * List tags for an image
    */
   async listTags(imageName: string): Promise<ListResponse<TagResponse>> {
-    const url = `${this.baseUrl}/api/v1/dhi/images/${encodeURIComponent(imageName)}/tags`;
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch tags for ${imageName}: ${response.statusText}`,
-      );
-    }
-    return response.json();
+    return this.getList(
+      "the tag list",
+      `/api/v1/dhi/images/${encodeURIComponent(imageName)}/tags`,
+      TAG_SHAPE,
+    );
   }
 
   /**
