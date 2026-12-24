@@ -178,7 +178,7 @@ describe("a herdr-claude session", () => {
       `export PS1='%F{blue}$FALCON_DISPLAY_PATH%f > ' && ${buildFullCommand(command, "agent-container")}`,
     );
     expect(script).toContain(
-      "-- /home/vscode/.local/share/pnpm/claude --dangerously-skip-permissions",
+      `pane run "$pane" '/home/vscode/.local/share/pnpm/claude --dangerously-skip-permissions'`,
     );
     expect(script).not.toMatch(/&& exec \/bin\/zsh$/);
     expect(pty.write).not.toHaveBeenCalled();

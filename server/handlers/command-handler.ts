@@ -100,6 +100,58 @@ function pinLocalBinary(command: string, env: Env): string {
   return bin ? bin + command.slice(match[1].length) : command;
 }
 
+function shellQuote(text: string): string {
+  return `'${text.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * Start Claude in a pane of the herdr session `daax`, then attach to it.
+ *
+ * Every herdr call names the session: without `--session` herdr talks to its
+ * default session, and the final attach would open another, empty one.
+ *
+ * `pane run` starts Claude rather than `agent start`, which only succeeds once
+ * herdr recognises a Claude ready for input, and otherwise reports a timeout
+ * while Claude runs. herdr says nothing about a `pane run` command that fails,
+ * so the script checks that something other than the pane's shell stays in the
+ * foreground for two seconds.
+ *
+ * Each step that fails prints its log and leaves an interactive shell.
+ */
+function buildHerdrClaudeCommand(claudeArgs: string): string {
+  const herdr = "herdr --session daax";
+  const claude = "/home/vscode/.local/share/pnpm/claude";
+  const claudeCommand = claudeArgs ? `${claude} ${claudeArgs}` : claude;
+  const log = (step: string) => `/tmp/daax-herdr-${step}.log`;
+  const orShell = (message: string, step: string) =>
+    `|| { echo "${message}"; cat ${log(step)} 2>/dev/null; exec /bin/zsh -l; }`;
+  const running = `${herdr} status server --json 2>/dev/null | grep -q '"running":true'`;
+
+  return [
+    "export PATH=/usr/local/bin:/home/vscode/.local/share/pnpm:/home/vscode/.local/bin:$PATH",
+    'command -v herdr >/dev/null 2>&1 || { echo "Herdr is not installed in this container image. Pull or rebuild the configured Daax agent image."; exec /bin/zsh -l; }',
+    // The braces keep `&` from putting everything before it in the background,
+    // and from standing directly before `&&`, which is a syntax error.
+    `{ ${herdr} server >${log("server")} 2>&1 & }`,
+    `for i in $(seq 1 100); do ${running} && break; sleep 0.1; done`,
+    `${running} ${orShell("Herdr server failed to start:", "server")}`,
+    // In `a && b && c || shell`, a failure of any of the three opens the shell,
+    // so the handler two lines down also covers `workspace create`.
+    `${herdr} workspace create --cwd "$PWD" --label "Daax" --focus >${log("workspace")} 2>&1`,
+    `pane=$(grep -o '"pane_id":"[^"]*"' ${log("workspace")} | head -n 1 | cut -d '"' -f 4)`,
+    `[ -n "$pane" ] ${orShell("Failed to create the Herdr workspace:", "workspace")}`,
+    `${herdr} pane run "$pane" ${shellQuote(claudeCommand)} >${log("claude")} 2>&1 ${orShell("Failed to start Claude via Herdr:", "claude")}`,
+    // $up counts consecutive checks, 0.2s apart, that found Claude running.
+    `up=0; for i in $(seq 1 75); do ${herdr} pane process-info --pane "$pane" >${log("process")} 2>&1; ` +
+      `shell_pid=$(grep -o '"shell_pid":[0-9]*' ${log("process")} | cut -d : -f 2); ` +
+      `front_pid=$(grep -o '"foreground_process_group_id":[0-9]*' ${log("process")} | cut -d : -f 2); ` +
+      `if [ -n "$shell_pid" ] && [ -n "$front_pid" ] && [ "$front_pid" != "$shell_pid" ]; then up=$((up+1)); else up=0; fi; ` +
+      `[ "$up" -ge 10 ] && break; sleep 0.2; done`,
+    `[ "$up" -ge 10 ] || { ${herdr} pane read "$pane" >${log("claude")} 2>&1; false; } ${orShell("Failed to start Claude via Herdr:", "claude")}`,
+    `exec ${herdr}`,
+  ].join(" && ");
+}
+
 export function buildFullCommand(
   command: string,
   target: CommandTarget,
@@ -107,34 +159,7 @@ export function buildFullCommand(
 ): string {
   if (target === "local") return pinLocalBinary(command, env);
   if (/^herdr-claude(?:\s|$)/.test(command)) {
-    const claudePath = "/home/vscode/.local/share/pnpm/claude";
-    const claudeArgs = command.replace(/^herdr-claude\s*/, "");
-    const claudeCommand = `${claudePath}${claudeArgs ? " " + claudeArgs : ""}`;
-
-    return [
-      "export PATH=/usr/local/bin:/home/vscode/.local/share/pnpm:/home/vscode/.local/bin:$PATH",
-      'command -v herdr >/dev/null 2>&1 || { echo "Herdr is not installed in this container image. Pull or rebuild the configured Daax agent image."; exec /bin/zsh -l; }',
-      // `herdr server & <poll loop>` must stay a single array element: a
-      // backgrounded command (`&`) cannot be directly followed by this
-      // array's `&&` join separator — `cmd & && next` is a shell syntax
-      // error in both bash and zsh, which broke this command entirely.
-      // The loop below always exits 0 (its last statement is either `break`
-      // or `sleep`), so a timeout looks identical to success. The explicit
-      // re-check afterwards bails into an interactive shell (printing the
-      // server log) instead of proceeding to a workspace/agent that has
-      // nothing to attach to.
-      `herdr server >/tmp/daax-herdr-server.log 2>&1 & for i in $(seq 1 100); do herdr status server --json 2>/dev/null | grep -q '"running":true' && break; sleep 0.1; done`,
-      'herdr status server --json 2>/dev/null | grep -q \'"running":true\' || { echo "Herdr server failed to start:"; cat /tmp/daax-herdr-server.log 2>/dev/null; exec /bin/zsh -l; }',
-      // --no-focus here is intentional: focusing an empty workspace before
-      // Claude exists in it would just be replaced a moment later by the
-      // `--focus` on the agent-start step below, which is what actually
-      // lands the attached session on the running agent.
-      'herdr workspace create --cwd "$PWD" --label "Daax" --no-focus >/tmp/daax-herdr-workspace.log 2>&1 || true',
-      // On failure, print the Claude/agent log and drop to a shell rather than
-      // swallowing the error and attaching to a session with no Claude agent.
-      `herdr agent start claude --cwd "$PWD" --focus -- ${claudeCommand} >/tmp/daax-herdr-claude.log 2>&1 || { echo "Failed to start Claude via Herdr:"; cat /tmp/daax-herdr-claude.log 2>/dev/null; exec /bin/zsh -l; }`,
-      "exec herdr --session daax",
-    ].join(" && ");
+    return buildHerdrClaudeCommand(command.replace(/^herdr-claude\s*/, ""));
   }
 
   // For claude command, use full path to avoid PATH issues during shell init

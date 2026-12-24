@@ -5,6 +5,7 @@
  * for terminal sessions with AI tool support.
  */
 
+import { execFileSync } from "node:child_process";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { WebSocket } from "ws";
 import {
@@ -65,31 +66,51 @@ describe("buildFullCommand", () => {
   describe("herdr-claude command", () => {
     const claudePath = "/home/vscode/.local/share/pnpm/claude";
 
-    it("starts Herdr, launches Claude as a Herdr agent, then attaches to the Herdr session", () => {
+    it("starts Herdr, runs Claude in a Herdr pane, then attaches to the Herdr session", () => {
       const result = buildFullCommand("herdr-claude", "agent-container");
 
-      expect(result).toContain("command -v herdr");
-      expect(result).toContain("herdr server");
-      expect(result).toContain('herdr workspace create --cwd "$PWD"');
-      expect(result).toContain(
-        `herdr agent start claude --cwd "$PWD" --focus -- ${claudePath}`,
-      );
-      expect(result).toContain("exec herdr --session daax");
+      const steps = [
+        "command -v herdr",
+        "herdr --session daax server",
+        'herdr --session daax workspace create --cwd "$PWD"',
+        `herdr --session daax pane run "$pane" '${claudePath}'`,
+        'herdr --session daax pane process-info --pane "$pane"',
+        "exec herdr --session daax",
+      ].map((step) => result.indexOf(step));
+      expect(steps).not.toContain(-1);
+      expect(steps).toEqual([...steps].sort((a, b) => a - b));
+      expect(result.endsWith("exec herdr --session daax")).toBe(true);
       expect(result).not.toContain("docker run");
     });
 
-    it("never places a backgrounded command directly before the && join separator (regression: invalid shell syntax)", () => {
-      // A bare `&` (backgrounding `herdr server`) immediately followed by
-      // `&&` is a syntax error in both bash and zsh (`cmd & && next`) and
-      // previously broke this command end-to-end. `herdr server &` must be
-      // followed by the poll loop directly, not by another `&&`-joined
-      // array element.
+    it("names the same session in every herdr call (#473)", () => {
+      const calls = buildFullCommand("herdr-claude", "agent-container")
+        .replace("command -v herdr", "")
+        .match(/\bherdr\s.{0,14}/g);
+
+      expect(calls?.length).toBeGreaterThan(5);
+      for (const call of calls ?? []) expect(call).toBe("herdr --session daax");
+    });
+
+    it("does not use the agent start flags that herdr 0.8.2 rejects (#473)", () => {
+      expect(buildFullCommand("herdr-claude", "agent-container")).not.toContain(
+        "agent start",
+      );
+    });
+
+    it("backgrounds only the server, and is valid shell", () => {
+      // `cmd & && next` is a syntax error in both bash and zsh, and in
+      // `a && b &` the whole chain runs in the background, so the PATH export
+      // and the missing-herdr fallback would not reach the user's shell.
       const result = buildFullCommand("herdr-claude", "agent-container");
 
       expect(result).not.toMatch(/&\s*&&/);
       expect(result).toContain(
-        `herdr server >/tmp/daax-herdr-server.log 2>&1 & for i in $(seq 1 100);`,
+        "&& { herdr --session daax server >/tmp/daax-herdr-server.log 2>&1 & } &&",
       );
+      expect(() =>
+        execFileSync("bash", ["-n", "-c", result], { stdio: "pipe" }),
+      ).not.toThrow();
     });
 
     it("matches any whitespace separator, not just a literal space (consistent with the arg-stripping regex)", () => {
@@ -99,7 +120,18 @@ describe("buildFullCommand", () => {
       );
 
       expect(result).toContain(
-        `herdr agent start claude --cwd "$PWD" --focus -- ${claudePath} --dangerously-skip-permissions`,
+        `pane run "$pane" '${claudePath} --dangerously-skip-permissions'`,
+      );
+    });
+
+    it("quotes the arguments, so the pane's shell reads them as they were typed", () => {
+      const result = buildFullCommand(
+        `herdr-claude "a b" 'c d'`,
+        "agent-container",
+      );
+
+      expect(result).toContain(
+        `pane run "$pane" '${claudePath} "a b" '\\''c d'\\''' >`,
       );
     });
 
@@ -109,14 +141,14 @@ describe("buildFullCommand", () => {
       );
     });
 
-    it("passes Claude arguments through to the Herdr-started Claude agent", () => {
+    it("passes Claude arguments through to the Claude in the Herdr pane", () => {
       const result = buildFullCommand(
         "herdr-claude --dangerously-skip-permissions",
         "agent-container",
       );
 
       expect(result).toContain(
-        `herdr agent start claude --cwd "$PWD" --focus -- ${claudePath} --dangerously-skip-permissions`,
+        `pane run "$pane" '${claudePath} --dangerously-skip-permissions'`,
       );
     });
   });

@@ -41,6 +41,7 @@
     "db:export": "tsx scripts/export-sqlite-to-postgres.ts",
     "test": "vitest run",
     "test:integration": "./scripts/with-test-postgres.sh node_modules/.bin/vitest run -c vitest.integration.config.ts",
+    "test:agent-image": "vitest run -c vitest.agent-image.config.ts",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "test:e2e": "playwright test",
