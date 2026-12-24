@@ -22,6 +22,7 @@ import {
   MessageSquare,
   UserCog,
 } from "lucide-react";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { McpIcon } from "@/components/icons/McpIcon";
 import {
   getSettings,
@@ -60,6 +61,9 @@ export default function HomePage() {
   const [cards, setCards] = useState<HomepageCardConfig[]>([]);
   const [branding, setBranding] = useState<BrandingConfig>(DEFAULT_BRANDING);
   const [isLoaded, setIsLoaded] = useState(false);
+  const { isAdmin } = useAdminAccess();
+  // Digital workers are admin-only, as in the title bar.
+  const visibleCards = cards.filter((c) => c.id !== "workers" || isAdmin);
 
   useEffect(() => {
     // Load cards and branding from settings on client side
@@ -133,7 +137,7 @@ export default function HomePage() {
         {/* Feature Cards - 4 column grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-5xl w-full">
           {isLoaded &&
-            cards.map((card) => {
+            visibleCards.map((card) => {
               const Icon = CARD_ICONS[card.icon];
               return (
                 <Link key={card.id} href={card.href}>
