@@ -504,9 +504,13 @@ export interface SBOMReference {
 // API Response Types
 // ============================================================================
 
+/** Where the base images came from: provenance, or the local catalog. */
+export type CatalogSource = "provenance" | "local";
+
 export interface ListBasesResponse {
   bases: BaseImage[];
   total: number;
+  source: CatalogSource;
   lastSynced: string;
 }
 
@@ -688,6 +692,7 @@ export interface DashboardStatsResponse {
 export interface CatalogStats {
   base_images: {
     total: number;
+    source: CatalogSource;
     by_lifecycle: Partial<Record<LifecycleState, number>>;
     by_category: Partial<Record<BaseImageCategory, number>>;
   };

@@ -17,6 +17,7 @@ describe("useDashboardStats", () => {
     catalog: {
       base_images: {
         total: 8,
+        source: "local",
         by_lifecycle: { approved: 7, preview: 1 },
         by_category: { os: 3, runtime: 5 },
       },
